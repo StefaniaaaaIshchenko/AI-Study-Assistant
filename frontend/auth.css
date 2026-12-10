@@ -39,14 +39,13 @@ main {
 }
 @keyframes rise { from { opacity: 0; transform: translateY(24px); } }
 
-/* логотип-кружечок */
+/* логотип — той самий значок, що й у вкладці браузера */
 main::before {
   content: "";
   display: block;
   width: 72px; height: 72px;
   margin: 0 auto 18px;
-  border-radius: 50%;
-  background: var(--violet);
+  background: url("favicon.svg") center / contain no-repeat;
   -webkit-mask: none;
 }
 .brand { margin: 0 0 4px; font-size: 13px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
