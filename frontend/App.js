@@ -56,7 +56,7 @@
     } else q.append("Сподобалось? ", reg, ", щоб продовжити — це безкоштовно.");
     document.querySelectorAll('[data-mode="explain"], [data-mode="summary"], #askBtn').forEach((b) => (b.disabled = guestLeft <= 0));
     document.querySelectorAll('[data-mode="quiz"], [data-mode="cards"]').forEach((b) => (b.disabled = guestDemo <= 0));
-    document.querySelectorAll('[data-mode="plan"], [data-mode="exam"], #subjects').forEach((b) => (b.disabled = true));   // план — лише з акаунтом
+    document.querySelectorAll('[data-mode="plan"], [data-mode="exam"], #subjects, #ownTaskBtn').forEach((b) => (b.disabled = true));   // план — лише з акаунтом
     $("question").disabled = $("difficulty").disabled = guestLeft <= 0 && guestDemo <= 0;
   }
 
@@ -384,7 +384,7 @@
       $("planPct").textContent = p.percent + "%"; $("planBar").style.width = p.percent + "%";
       $("planBarWrap").setAttribute("aria-valuenow", p.percent);
       $("planCount").textContent = `«${p.title}»: виконано ${p.done} з ${p.total} завдань`;
-      const ul = $("topicProgress"); ul.replaceChildren();
+      const ul = $("topicProgress"); ul.replaceChildren(); ul.parentNode.querySelector(".tp-more")?.remove();
       p.topics.forEach((t) => {
         const li = document.createElement("li");
         const row = document.createElement("div"); row.className = "tp-row";
@@ -395,6 +395,14 @@
         const sub = document.createElement("small"); sub.textContent = `${t.done} з ${t.total}` + (t.avg_score !== null ? ` · середній бал ${t.avg_score}` : "");
         li.append(row, bar, sub); ul.append(li);
       });
+      // багато тем — показуємо перші 5, решту за кнопкою, щоб блок не розтягувався
+      const items = [...ul.children];
+      if (items.length > 5) {
+        items.slice(5).forEach((li) => (li.hidden = true));
+        const more = document.createElement("button"); more.type = "button"; more.className = "ghost tp-more"; more.textContent = `Усі теми (${items.length})`;
+        more.onclick = () => { items.forEach((li) => (li.hidden = false)); more.remove(); };
+        ul.after(more);
+      }
     }
     $("progressHint").hidden = d.tests > 0 || !!p;
   }
@@ -403,6 +411,61 @@
     const { ok, data } = await call("progress_get", { plan_id: plan?.id || 0 });
     if (ok) showProgress(data);
   }
+
+  /* ---------- Файли до відповіді: фото (стискаємо), PDF (текст або сторінки-картинки), код/текст ---------- */
+  const CODE_EXT = "txt,md,py,sql,js,ts,jsx,tsx,java,c,h,cpp,hpp,cs,php,html,css,json,xml,yml,yaml,kt,swift,go,rb,rs,sh,r,m,ipynb,csv";
+  const ANSWER_ACCEPT = "image/*,.pdf," + CODE_EXT.split(",").map((e) => "." + e).join(",");
+  function canvasJpeg(src, w, h) {
+    const k = Math.min(1, 1600 / Math.max(w, h)), c = document.createElement("canvas");
+    c.width = Math.round(w * k); c.height = Math.round(h * k);
+    const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(src, 0, 0, c.width, c.height);
+    return c.toDataURL("image/jpeg", 0.85);
+  }
+  async function readAnswerFile(f) {
+    const ext = (f.name.split(".").pop() || "").toLowerCase();
+    if (f.size > 25 * 1024 * 1024) throw new Error("файл більший за 25 МБ");
+    if (f.type.startsWith("image/")) {
+      let bmp;
+      try { bmp = await createImageBitmap(f); } catch (e) { throw new Error("цей формат фото не відкривається — збережи як JPG або PNG"); }
+      return [{ kind: "image", name: f.name, data: canvasJpeg(bmp, bmp.width, bmp.height) }];
+    }
+    if (ext === "pdf") {
+      const lib = await loadPdfJs();
+      const pdf = await lib.getDocument({ data: await f.arrayBuffer() }).promise;
+      let text = "";
+      for (let i = 1; i <= Math.min(pdf.numPages, 30); i++) text += (await (await pdf.getPage(i)).getTextContent()).items.map((it) => it.str + (it.hasEOL ? "\n" : " ")).join("") + "\n";
+      text = text.replace(/[ \t]+/g, " ").trim();
+      if (text.length > 40) return [{ kind: "text", name: f.name, text: text.slice(0, 15000) }];
+      const out = [];   // скан без тексту — перші сторінки як картинки
+      for (let i = 1; i <= Math.min(pdf.numPages, 4); i++) {
+        const page = await pdf.getPage(i), vp = page.getViewport({ scale: 1.6 }), c = document.createElement("canvas");
+        c.width = vp.width; c.height = vp.height; await page.render({ canvasContext: c.getContext("2d"), viewport: vp }).promise;
+        out.push({ kind: "image", name: `${f.name}, с. ${i}`, data: canvasJpeg(c, c.width, c.height) });
+      }
+      return out;
+    }
+    if (CODE_EXT.split(",").includes(ext) || f.type.startsWith("text/")) return [{ kind: "text", name: f.name, text: (await f.text()).slice(0, 15000) }];
+    throw new Error("підтримуються фото, PDF і текстові файли/код");
+  }
+
+  /* ---------- Своє завдання на перевірку ---------- */
+  $("ownTaskBtn").onclick = () => { $("ownTaskForm").hidden = !$("ownTaskForm").hidden; if (!$("ownTaskForm").hidden) $("ownTask").focus(); };
+  $("ownCancel").onclick = () => { $("ownTaskForm").hidden = true; };
+  $("ownTaskForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const task = $("ownTask").value.trim();
+    if (task.length < 5) return msgOf($("ownMsg"), "Впиши умову завдання.", true);
+    const btn = e.submitter || $("ownTaskForm").querySelector("button[type=submit]"); btn.disabled = true;
+    const { ok, status, data } = await call("plan_add_task", { plan_id: plan?.id || 0, topic: $("ownTopic").value, task, level: level() });
+    btn.disabled = false;
+    if (status === 401) return msgOf($("ownMsg"), "Увійди в акаунт, щоб додавати завдання.", true);
+    if (!ok) return msgOf($("ownMsg"), data.message || "Не вдалося додати завдання", true);
+    msgOf($("ownMsg"), ""); $("ownTask").value = ""; $("ownTaskForm").hidden = true;
+    plan = data.plan; const l = await call("plan_list"); planList = l.ok ? l.data.plans : [];
+    renderPlan(); refreshProgress();
+    const card = $("planBox").querySelector(`.task[data-id="${data.task_id}"]`);
+    if (card) { card.scrollIntoView({ behavior: "smooth", block: "center" }); card.querySelector(".task-actions button")?.click(); }
+  });
 
   /* ---------- План навчання із завданнями, які перевіряє AI ---------- */
   let plan = null, planList = [];
@@ -463,11 +526,44 @@
     const help = mk("div", "task-help"), fb = mk("div", "task-fb");
     if (t.feedback) { fb.append(mk("b", "", `Перевірка AI · ${t.score}/100`)); fb.append(renderMd(t.feedback)); }
     const editor = mk("div", "task-editor"); editor.hidden = true;
-    const ta = mk("textarea"); ta.rows = 5; ta.placeholder = "Напиши відповідь своїми словами: пояснення, розв'язок, код…"; ta.value = t.answer || "";
+    const ta = mk("textarea"); ta.rows = 5; ta.placeholder = "Напиши відповідь своїми словами: пояснення, розв'язок, код… Або додай фото розв'язку з зошита, PDF чи файл із кодом. Фото можна й вставити (Cmd/Ctrl + V)."; ta.value = (t.answer || "").replace(/\n*\[До відповіді додано фото\/скани: \d+\]$/, "");
     ta.setAttribute("aria-label", "Відповідь на завдання: " + t.title);
     const send = mk("button", "", "Перевірити"); send.type = "button";
+    const fileIn = mk("input"); fileIn.type = "file"; fileIn.multiple = true; fileIn.className = "visually-hidden"; fileIn.accept = ANSWER_ACCEPT;
+    const attach = mk("label", "btn ghost attach-btn", "📎 Додати файл чи фото"); attach.append(fileIn);
+    const chips = mk("ul", "att-list");
     const msg = mk("p", "task-msg"); msg.setAttribute("role", "status");
-    editor.append(ta, mk("div", "task-send"), msg); editor.querySelector(".task-send").append(send);
+    const atts = [];   // прикріплене: { kind: "image" | "text", name, data | text }
+    const drawChips = () => {
+      chips.replaceChildren(...atts.map((a, i) => {
+        const li = mk("li", "att " + a.kind);
+        if (a.kind === "image") { const im = mk("img"); im.src = a.data; im.alt = ""; li.append(im); }
+        li.append(mk("span", "", a.name));
+        const x = mk("button", "ghost", "×"); x.type = "button"; x.setAttribute("aria-label", "Прибрати " + a.name);
+        x.onclick = () => { atts.splice(i, 1); drawChips(); }; li.append(x); return li;
+      }));
+    };
+    const addFiles = async (files) => {
+      for (const f of files) {
+        try {
+          msgOf(msg, `Готую «${f.name}»…`);
+          const got = await readAnswerFile(f);
+          for (const a of got) {
+            if (a.kind === "image" && atts.filter((x) => x.kind === "image").length >= 4) { msgOf(msg, "Можна додати до 4 фото чи сторінок.", true); break; }
+            atts.push(a);
+          }
+          msgOf(msg, "");
+        } catch (e) { msgOf(msg, `«${f.name}»: ${e.message}`, true); }
+      }
+      drawChips();
+    };
+    fileIn.onchange = () => { addFiles([...fileIn.files]); fileIn.value = ""; };
+    ta.addEventListener("paste", (e) => { const fs = [...(e.clipboardData?.files || [])].filter((f) => f.type.startsWith("image/")); if (fs.length) { e.preventDefault(); addFiles(fs); } });
+    ["dragover", "dragenter"].forEach((ev) => editor.addEventListener(ev, (e) => { e.preventDefault(); editor.classList.add("over"); }));
+    ["dragleave", "drop"].forEach((ev) => editor.addEventListener(ev, (e) => { e.preventDefault(); editor.classList.remove("over"); }));
+    editor.addEventListener("drop", (e) => { if (e.dataTransfer.files.length) addFiles([...e.dataTransfer.files]); });
+    const row = mk("div", "task-send"); row.append(send, attach);
+    editor.append(ta, chips, row, msg);
     const acts = mk("div", "task-actions");
     const doBtn = mk("button", "", t.status === "done" ? "Відповісти ще раз" : t.status === "retry" ? "Спробувати ще раз" : "Виконати"); doBtn.type = "button";
     if (t.status === "done") doBtn.className = "ghost";
@@ -481,10 +577,13 @@
       exBtn.disabled = false; if (ok) loadHistory();
     };
     send.onclick = async () => {
-      if (ta.value.trim().length < 5) { msgOf(msg, "Напиши відповідь на завдання.", true); return; }
-      send.disabled = true; msgOf(msg, "AI перевіряє відповідь…");
+      const texts = atts.filter((a) => a.kind === "text"), images = atts.filter((a) => a.kind === "image").map((a) => a.data);
+      const answer = [ta.value.trim(), ...texts.map((a) => `--- Файл «${a.name}» ---\n${a.text}`)].filter(Boolean).join("\n\n");
+      if (answer.length < 5 && !images.length) { msgOf(msg, "Напиши відповідь або додай фото чи файл із розв'язком.", true); return; }
+      if (answer.length > 20000) { msgOf(msg, "Задовго: максимум 20 000 символів разом із файлами.", true); return; }
+      send.disabled = true; msgOf(msg, images.length ? "AI читає фото й перевіряє відповідь…" : "AI перевіряє відповідь…");
       try {
-        const { ok, data } = await call("plan_check", { task_id: t.id, answer: ta.value });
+        const { ok, data } = await call("plan_check", { task_id: t.id, answer, images });
         if (!ok) { msgOf(msg, data.message || "Не вдалося перевірити. Спробуй ще раз.", true); return; }
         plan = data.plan;
         const nt = plan.tasks.find((x) => x.id === t.id), fresh = buildTask(nt);
@@ -505,11 +604,11 @@
     box.append(planHeader());
     const days = {};
     plan.tasks.forEach((t) => { (days[t.day] = days[t.day] || { focus: t.focus, tasks: [] }).tasks.push(t); });
-    Object.keys(days).map(Number).sort((a, b) => a - b).forEach((d) => {
+    Object.keys(days).map(Number).sort((a, b) => (a || 999) - (b || 999)).forEach((d) => {   // день 0 — власні завдання, наприкінці
       const day = mk("div", "plan-day");
       const done = days[d].tasks.every((t) => t.status === "done");
-      const h = mk("h4", "", `День ${d}` + (done ? " ✓" : "")); day.append(h);
-      if (days[d].focus) { const f = mk("p", "day-focus"); mathText(f, days[d].focus); day.append(f); }
+      const h = mk("h4", "", (d ? `День ${d}` : "Мої завдання") + (done ? " ✓" : "")); day.append(h);
+      if (d && days[d].focus) { const f = mk("p", "day-focus"); mathText(f, days[d].focus); day.append(f); }
       days[d].tasks.forEach((t) => day.append(buildTask(t)));
       box.append(day);
     });

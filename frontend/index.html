@@ -7,9 +7,9 @@
 
     <title>AI Study Assistant</title>
 
-    <link rel="stylesheet" href="style.css?v=20">
+    <link rel="stylesheet" href="style.css?v=22">
         <script src="math.js?v=1" defer></script>
-        <script src="App.js?v=22" defer></script>
+        <script src="App.js?v=24" defer></script>
         <script src="intro.js?v=7" defer></script>
 </head>
 
@@ -184,7 +184,15 @@
             <div class="plan-actions">
                 <button type="button" data-mode="plan">Створити план навчання</button>
                 <button type="button" class="ghost" data-mode="exam">Підготувати до іспиту</button>
+                <button type="button" class="ghost" id="ownTaskBtn">+ Своє завдання на перевірку</button>
             </div>
+            <form class="own-task" id="ownTaskForm" hidden>
+                <p class="hint">Впиши умову будь-якого завдання (наприклад, з домашки) — воно з'явиться в плані, і AI перевірить твою відповідь, текст, фото чи файл.</p>
+                <input type="text" id="ownTopic" placeholder="Тема (необов'язково), напр.: SQL-запити" aria-label="Тема завдання" maxlength="120">
+                <textarea id="ownTask" rows="3" placeholder="Умова завдання" aria-label="Умова завдання" maxlength="5000"></textarea>
+                <div class="own-actions"><button type="submit">Додати завдання</button><button type="button" class="ghost" id="ownCancel">Скасувати</button></div>
+                <p id="ownMsg" role="status"></p>
+            </form>
 
             <div id="studyplan"></div>
             <div id="planBox"></div>

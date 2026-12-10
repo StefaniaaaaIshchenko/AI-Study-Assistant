@@ -269,6 +269,26 @@ paths:
         '200': { description: 'plan: id, title, level, tasks[] (id, day, focus, topic, title, task, status todo|retry|done, score, attempts, answer, feedback), stats' }
         '401': { $ref: '#/components/responses/Unauthorized' }
 
+  /plan_add_task:
+    post:
+      tags: [План навчання]
+      summary: Додати своє завдання на перевірку (без plan_id створюється план «Мої завдання»)
+      security: [ { session: [] } ]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [task]
+              properties:
+                plan_id: { type: integer, example: 0 }
+                topic: { type: string, example: 'SQL-запити' }
+                title: { type: string }
+                task: { type: string, maxLength: 5000, example: 'Напиши запит, що виводить 5 найдорожчих товарів' }
+      responses:
+        '200': { description: 'task_id і оновлений plan' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
   /plan_get:
     post:
       tags: [План навчання]
@@ -305,7 +325,8 @@ paths:
               required: [task_id, answer]
               properties:
                 task_id: { type: integer, example: 1 }
-                answer: { type: string, maxLength: 6000 }
+                answer: { type: string, maxLength: 20000, description: 'текст відповіді (разом із вмістом доданих текстових файлів чи коду)' }
+                images: { type: array, maxItems: 4, items: { type: string, example: 'data:image/jpeg;base64,...' }, description: 'фото чи скани розв’язку (JPEG/PNG/WebP у data URL)' }
       responses:
         '200': { description: 'score, passed, feedback і оновлений plan (зі stats)' }
         '401': { $ref: '#/components/responses/Unauthorized' }

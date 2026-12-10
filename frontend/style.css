@@ -156,7 +156,7 @@ section {
   border: 1px solid var(--line);
 }
 .s-plan       { grid-column: span 8; }
-.s-progress   { grid-column: span 4; }
+.s-progress   { grid-column: span 4; align-self: start; position: sticky; top: 88px; }   /* висота — за вмістом, тримається поруч із планом */
 
 h2 { margin: 0 0 18px; font-family: var(--font-head); font-size: clamp(20px, 2.4vw, 26px); font-weight: 600; letter-spacing: -0.02em; }
 h3 { margin: 18px 0 8px; font-size: 16px; }
@@ -338,7 +338,7 @@ input[type="file"]::file-selector-button {
 .pp-head b { font-family: var(--font-head); font-size: 26px; color: var(--amber); }
 .pp-sub, .topic-progress small { display: block; margin-top: 6px; color: var(--muted); font-size: 13px; }
 .pp-topics-title { margin: 16px 0 8px; font-weight: 700; font-size: 14px; }
-.topic-progress { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.topic-progress { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
 .tp-row { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 5px; font-size: 14px; }
 .tp-row .tp-name { color: var(--text); font-weight: 600; font-family: inherit; font-size: 14px; }
 .tp-row b { color: var(--amber); }
@@ -371,7 +371,21 @@ input[type="file"]::file-selector-button {
 .task-fb > b { display: block; margin-bottom: 6px; }
 .task-fb > b.ok, .task.done .task-fb > b { color: #4ade80; }
 .task-fb > b.bad { color: #ff8a8a; }
-.task-editor { margin-top: 12px; }
+.task-editor { margin-top: 12px; padding: 4px; border-radius: 14px; }
+.task-editor.over { outline: 2px dashed var(--violet); }
+.task-send { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.attach-btn { position: relative; display: inline-flex; align-items: center; margin: 0; padding: 8px 14px; font-size: 13px; font-weight: 700; color: var(--text); border: 1px solid var(--line); border-radius: 999px; cursor: pointer; }
+.attach-btn:hover, .attach-btn:focus-within { border-color: var(--violet); }
+.att-list { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 8px; padding: 0; list-style: none; }
+.att { display: flex; align-items: center; gap: 8px; max-width: 260px; padding: 4px 4px 4px 8px; border: 1px solid var(--line); border-radius: 12px; background: #1c1a28; font-size: 13px; }
+.att img { width: 40px; height: 40px; object-fit: cover; border-radius: 8px; }
+.att span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.att button { padding: 2px 9px; font-size: 16px; line-height: 1; }
+.own-task { display: grid; gap: 8px; margin-top: 14px; padding: 14px; border: 1px solid var(--line); border-radius: 16px; background: var(--field); }
+.own-task .hint { margin: 0; }
+.own-task input, .own-task textarea { margin: 0; }
+.own-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+#ownMsg { margin: 0; font-size: 13px; }
 .task-editor textarea { margin: 0 0 8px; }
 .task-editor p { margin: 6px 0 0; font-size: 13px; }
 
@@ -556,6 +570,7 @@ select {
   .footer-grid { grid-template-columns: 1fr 1fr; }
   header { justify-content: space-between; }
   .s-plan, .s-progress { grid-column: span 12; }
+  .s-progress { position: static; }
   .s-helper { grid-template-columns: repeat(2, 1fr); }
 }
 @media (max-width: 520px) {
@@ -575,3 +590,5 @@ select {
   .intro { display: none; }
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+.tp-more { margin-top: 10px; padding: 6px 12px; font-size: 13px; }

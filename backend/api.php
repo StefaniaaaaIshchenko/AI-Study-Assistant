@@ -62,7 +62,7 @@ function throttle() {   // захист ключа: не частіше ніж �
     $_SESSION["last_ai"] = $now;
     session_write_close();   // звільняємо сесію: поки AI думає, інші запити користувача не чекають
 }
-function openai($system, $user, $json = false, $max = 2500) {   // універсальний виклик AI: OpenAI, Gemini або Groq (OpenAI-сумісний формат)
+function openai($system, $user, $json = false, $max = 2500, $images = []) {   // універсальний виклик AI: OpenAI, Gemini або Groq (OpenAI-сумісний формат); $images — data:image/...;base64 (фото розв'язку)
     $cfg = require __DIR__ . "/config.php";
     $providers = [   // адреса API, модель за замовчуванням, назва ключа в config.php
         "openai" => ["https://api.openai.com/v1/chat/completions", "gpt-4o-mini", "openai_key"],
@@ -75,8 +75,14 @@ function openai($system, $user, $json = false, $max = 2500) {   // універ�
     $key = $cfg[$keyName] ?? "";
     $model = $cfg[$prov . "_model"] ?? ($prov === "openai" ? ($cfg["model"] ?? $defModel) : $defModel);
     if (empty($key)) out(500, ["success" => false, "message" => "На сервері не налаштований API-ключ"]);
+    $content = $user;
+    if ($images) {   // текст + зображення в одному повідомленні (моделі з «зором»: Gemini, gpt-4o-mini)
+        if ($prov === "groq") out(400, ["success" => false, "message" => "Перевірка фото працює лише з Gemini або OpenAI (див. config.php)."]);
+        $content = [["type" => "text", "text" => $user]];
+        foreach ($images as $img) $content[] = ["type" => "image_url", "image_url" => ["url" => $img]];
+    }
     $payload = ["model" => $model,
-        "messages" => [["role" => "system", "content" => $system], ["role" => "user", "content" => $user]]];
+        "messages" => [["role" => "system", "content" => $system], ["role" => "user", "content" => $content]]];
     if ($prov === "openai") $payload["max_completion_tokens"] = $max;
     else $payload["max_tokens"] = $prov === "gemini" ? $max * 4 : $max;   // Gemini витрачає частину токенів на «роздуми»
     if ($json) $payload["response_format"] = ["type" => "json_object"];
@@ -275,7 +281,7 @@ case "ai": {   // explain | summary | quiz | plan | exam | ask
     $title = mb_substr($topic !== "" ? $topic : ($GLOBALS["mat_names"] ?? ""), 0, 255);   // назва запису в історії
     if ($topic === "") $topic = "Опрацюй увесь навчальний матеріал нижче";
     throttle();
-    $base = "Ти AI-репетитор для студентів. Відповідай українською, чітко й структуровано, без вступів. Форматуй відповідь у Markdown: короткі заголовки через ##, списки через «-» або нумерацію, ключові терміни **жирним**, код — у блоках ```. Без таблиць. Формули, рівняння, дроби, степені, індекси, корені й грецькі літери пиши ЛИШЕ в LaTeX: у рядку — \$...\$, важливу формулу — окремим рядком \$\$...\$\$ (напр. \$E = mc^2\$, \$\$x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}\$\$). Ніколи не пиши формули звичайним текстом через ^, _, sqrt() чи /. Після формули поясни, що означає кожна змінна. Рівень складності: $level.";
+    $base = "Ти AI-репетитор для студентів. Відповідай українською, чітко й структуровано, без вступів. Форматуй відповідь у Markdown: короткі заголовки через ##, списки через «-» або нумерацію, ключові терміни **жирним**, код — у блоках ```. Без таблиць. Формули, рівняння, дроби, степені, індекси, корені й грецькі літери пиши ЛИШЕ в LaTeX: у рядку — \$...\$, важливу формулу — окремим рядком \$\$...\$\$ (напр. \$E = mc^2\$, \$\$x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}\$\$). Ніколи не пиши формули звичайним текстом через ^, _, sqrt() чи /. Назви таблиць, полів, функцій, змінних коду й SQL пиши в `...`, а не в LaTeX. Після формули поясни, що означає кожна змінна. Рівень складності: $level.";
     $prompts = [
         "explain" => "$base Поясни тему простими словами з прикладами та аналогіями.",
         "summary" => "$base Зроби стислий конспект теми: ключові поняття, тези, формули (якщо є), короткий підсумок.",
@@ -433,7 +439,7 @@ case "plan_create": {   // AI складає план із конкретних 
 - title — коротка назва завдання (до 8 слів).
 - task — конкретне завдання, яке вимагає ПИСЬМОВОЇ відповіді, що її можна перевірити: пояснити своїми словами, розв'язати задачу з умовою й числами, навести власні приклади, порівняти поняття, написати код чи SQL-запит, знайти помилку. Не тест із варіантами і не «прочитай/повтори». 1–3 речення, без готової відповіді.
 - Рівень складності: $level. Якщо додано навчальні матеріали — будуй план за їхніми розділами.
-- Формули пиши в LaTeX між \$...\$; у JSON екрануй зворотну скісну риску.
+- Формули пиши в LaTeX між \$...\$; у JSON екрануй зворотну скісну риску. Назви таблиць, полів, функцій і код пиши в `...`, не в \$...\$.
 TXT;
     $d = json_decode(openai($sys, "Що вчу: " . ($topic !== "" ? $topic : "навчальні матеріали нижче") . $mat, true, 6000), true);
     $rows = [];
@@ -455,6 +461,29 @@ TXT;
     $conn->commit();
     save_history($conn, $uid, "plan", $ptitle, $levelKey, json_encode(["plan_id" => $pid]));
     out(200, ["success" => true, "plan" => plan_load($conn, $uid, $pid)]);
+}
+
+case "plan_add_task": {   // власне завдання (напр. з домашки) — AI перевірить його так само; без плану створюється план «Мої завдання»
+    $uid = login_required();
+    $pid = (int)($in["plan_id"] ?? 0);
+    $tt = mb_substr(trim((string)($in["title"] ?? "")), 0, 255); $tk = trim((string)($in["task"] ?? ""));
+    $tp = mb_substr(trim((string)($in["topic"] ?? "")), 0, 120) ?: "Мої завдання";
+    if (mb_strlen($tk) < 5) out(400, ["success" => false, "message" => "Впиши умову завдання"]);
+    if (mb_strlen($tk) > 5000) out(400, ["success" => false, "message" => "Умова задовга: максимум 5000 символів"]);
+    if ($tt === "") $tt = mb_strimwidth(preg_replace('/\s+/u', " ", $tk), 0, 60, "…");
+    if ($pid > 0) {
+        $st = $conn->prepare("SELECT id FROM study_plans WHERE id = ? AND user_id = ?");
+        $st->bind_param("ii", $pid, $uid); $st->execute();
+        if (!$st->get_result()->fetch_assoc()) out(404, ["success" => false, "message" => "План не знайдено"]);
+    } else {
+        $lv = in_array($in["level"] ?? "", ["beginner", "medium", "advanced"], true) ? $in["level"] : "medium";
+        $pt = "Мої завдання";
+        $st = $conn->prepare("INSERT INTO study_plans (user_id, title, level) VALUES (?,?,?)");
+        $st->bind_param("iss", $uid, $pt, $lv); $st->execute(); $pid = $st->insert_id;
+    }
+    $st = $conn->prepare("INSERT INTO plan_tasks (plan_id, day, focus, topic, title, task) VALUES (?, 0, 'Мої завдання', ?, ?, ?)");
+    $st->bind_param("isss", $pid, $tp, $tt, $tk); $st->execute();
+    out(200, ["success" => true, "task_id" => $st->insert_id, "plan" => plan_load($conn, $uid, $pid)]);
 }
 
 case "plan_get": {   // id = 0 — останній план
@@ -479,8 +508,11 @@ case "plan_delete": {
 case "plan_check": {   // AI перевіряє письмову відповідь на завдання плану і ставить бал 0–100
     $uid = login_required();
     $tid = (int)($in["task_id"] ?? 0); $answer = trim((string)($in["answer"] ?? ""));
-    if (mb_strlen($answer) < 5) out(400, ["success" => false, "message" => "Напиши відповідь на завдання"]);
-    if (mb_strlen($answer) > 6000) out(400, ["success" => false, "message" => "Відповідь задовга: максимум 6000 символів"]);
+    // Фото чи скани розв'язку (до 4), стиснені в браузері до JPEG; саме зображення в БД не зберігаємо
+    $images = array_values(array_filter((array)($in["images"] ?? []), fn($x) => is_string($x) && preg_match('#^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$#', $x) && strlen($x) < 3500000));
+    if (count($images) > 4) out(400, ["success" => false, "message" => "Можна додати до 4 фото"]);
+    if (mb_strlen($answer) < 5 && !$images) out(400, ["success" => false, "message" => "Напиши відповідь або додай фото чи файл із розв'язком"]);
+    if (mb_strlen($answer) > 20000) out(400, ["success" => false, "message" => "Відповідь задовга: максимум 20 000 символів разом із файлами"]);
     $st = $conn->prepare("SELECT t.id, t.plan_id, t.topic, t.title, t.task, t.status, t.score, p.level FROM plan_tasks t JOIN study_plans p ON p.id = t.plan_id WHERE t.id = ? AND p.user_id = ?");
     $st->bind_param("ii", $tid, $uid); $st->execute();
     $t = $st->get_result()->fetch_assoc();
@@ -493,8 +525,11 @@ case "plan_check": {   // AI перевіряє письмову відпові�
 Відповідай ЛИШЕ JSON: {"score":0,"feedback":"..."}
 feedback — 2–5 речень українською, звертайся на «ти» і без роду (не «впорався/впоралася», а «тобі вдалося», «ти показуєш»): що зроблено добре; що неправильно або пропущено і як виправити. Якщо менше 60 — дай підказку, але не готову відповідь. Формули — у LaTeX між \$...\$ (у JSON екрануй зворотну скісну риску).
 Якщо відповідь не стосується завдання або порожня за змістом — score 0.
+Якщо до відповіді додано фото чи скани (зокрема рукописний розв'язок) — уважно прочитай їх і оцінюй разом із текстом; якщо щось нечитабельно, скажи про це у feedback. Якщо додано файли з кодом — перевір, чи код правильний і чи розв'язує завдання.
 TXT;
-    $d = json_decode(openai($sys, "Тема: {$t["topic"]}\nЗавдання: {$t["title"]}. {$t["task"]}\n\nВідповідь студента:\n$answer", true, 1200), true);
+    $note = $images ? "\n\n[До відповіді додано фото/скани: " . count($images) . "]" : "";
+    $d = json_decode(openai($sys, "Тема: {$t["topic"]}\nЗавдання: {$t["title"]}. {$t["task"]}\n\nВідповідь студента:\n" . ($answer !== "" ? $answer : "(лише фото)") . $note, true, 1500, $images), true);
+    $answer = trim($answer . $note);
     if (!is_array($d) || !isset($d["score"])) out(502, ["success" => false, "message" => "Не вдалося перевірити. Спробуй ще раз."]);
     $score = max(0, min(100, (int)$d["score"])); $feedback = trim((string)($d["feedback"] ?? ""));
     $passed = $score >= PASS_SCORE;
