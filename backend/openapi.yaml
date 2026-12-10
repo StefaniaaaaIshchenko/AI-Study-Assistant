@@ -136,6 +136,7 @@ paths:
                 topic: { type: string, maxLength: 1500, example: Закон Ома }
                 level: { type: string, enum: [beginner, medium, advanced], default: medium }
                 material_ids: { type: array, items: { type: integer }, maxItems: 5, description: 'id обраних матеріалів як контекст (до 5; порожній масив — без матеріалу)', example: [1, 2] }
+                count: { type: integer, enum: [5, 10, 15], description: 'лише для mode=quiz: кількість питань; без нього — за рівнем (beginner 5, medium 10, advanced 15)', example: 10 }
       responses:
         '200':
           description: Відповідь AI

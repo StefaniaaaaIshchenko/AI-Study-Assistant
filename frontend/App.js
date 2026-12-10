@@ -34,6 +34,16 @@
   const TITLES = { explain: "Пояснення", summary: "Конспект", ask: "Відповідь", plan: "План навчання", exam: "Підготовка до іспиту" };
   const aiButtons = () => document.querySelectorAll("[data-mode], #askBtn");
   const isGuest = () => document.body.classList.contains("guest");
+  // Скільки питань у тесті: вибране число або «за рівнем» (початковий 5, середній 10, просунутий 15)
+  const AUTO_COUNT = { beginner: 5, medium: 10, advanced: 15 };
+  const LEVEL_TEXT = { beginner: "прості питання на визначення й базові факти", medium: "питання на розуміння й застосування", advanced: "складні питання: аналіз, задачі, підступні варіанти" };
+  const quizCount = () => { const v = $("quizCount").value; return v === "auto" ? AUTO_COUNT[level()] : +v; };
+  function updateLevelHint() {
+    const v = $("quizCount").value;
+    $("levelHint").textContent = `Тест: ${isGuest() ? 5 : quizCount()} питань` + (v === "auto" && !isGuest() ? " (за рівнем)" : "") + ` — ${LEVEL_TEXT[level()]}.`;
+  }
+  $("difficulty").addEventListener("change", updateLevelHint);
+  $("quizCount").addEventListener("change", updateLevelHint);
   function updateQuota() {   // показуємо гостю, скільки безкоштовних запитів лишилось, і вимикаємо те, що вже недоступне
     if (!isGuest()) return;
     const q = $("guestQuota"); q.replaceChildren();
@@ -115,15 +125,15 @@
     const useMat = selected.length;   // якщо матеріали обрано, AI спирається на них
     if (!t && !useMat) { say(target, target === "studyplan" ? "Впиши предмети, які вчиш, або обери матеріал." : "Спочатку впиши тему або питання в поле вище або обери матеріал.", "err"); if (target !== "studyplan") $("question").focus(); return; }
     aiButtons().forEach((b) => (b.disabled = true));   // без повторних кліків, поки AI думає
-    say(target, mode === "quiz" ? "AI складає тест…" : "AI думає…", "loading");
+    say(target, mode === "quiz" ? `AI складає тест (${isGuest() ? 5 : quizCount()} питань)…` : "AI думає…", "loading");
     try {
-      const { ok, status, data } = await call("ai", { mode, topic: t, level: level(), material_ids: selIds() });
+      const { ok, status, data } = await call("ai", { mode, topic: t, level: level(), material_ids: selIds(), count: quizCount() });
       if (data.guest_left !== undefined) guestLeft = data.guest_left;
       if (data.guest_demo_left !== undefined) guestDemo = data.guest_demo_left;
       if (data.need_login) { say(target, data.message + " "); const a = document.createElement("a"); a.href = "register.html"; a.textContent = "Зареєструватися"; $(target).append(a); return; }
       if (status === 401) return say(target, data.message, "err", true);
       if (!ok) return say(target, data.message || "Не вдалося отримати відповідь. Спробуй ще раз.", "err");
-      if (mode === "quiz") { say(target, "Тест готовий, він нижче."); startQuiz(data.questions, t || selNames()); }
+      if (mode === "quiz") { say(target, `Тест готовий: ${data.questions.length} питань, він нижче.`); startQuiz(data.questions, t || selNames()); }
       else showAnswer(target, data.text, mode, t || selNames());
     } catch (e) { say(target, "Немає зв'язку із сервером. Перевір інтернет і спробуй ще раз.", "err"); }
     finally { aiButtons().forEach((b) => (b.disabled = false)); updateQuota(); }
@@ -351,6 +361,8 @@
     document.body.classList.toggle("guest", !user);
     if (!user) { $("matFile").disabled = true; updateQuota(); }
     loadMaterials(!!user);
+    updateLevelHint();
+    if (!user) $("quizCount").disabled = true;   // гостю — пробний тест на 5 питань
     try { showRating((await call("rating_get")).data); } catch (e) {}   // фідбек можна залишити й без входу
     if (user) {
       $("progressHint").textContent = "Пройди перший тест, і тут з'явиться результат."; 
