@@ -7,9 +7,9 @@
 
     <title>AI Study Assistant</title>
 
-    <link rel="stylesheet" href="style.css?v=19">
+    <link rel="stylesheet" href="style.css?v=20">
         <script src="math.js?v=1" defer></script>
-        <script src="App.js?v=20" defer></script>
+        <script src="App.js?v=22" defer></script>
         <script src="intro.js?v=7" defer></script>
 </head>
 
@@ -46,6 +46,7 @@
             <a href="#materials">Матеріали</a>
             <a href="#helper">AI-помічник</a>
             <a href="#plan">План навчання</a>
+            <a href="#progress">Прогрес</a>
             <a href="#history">Мої теми</a>
         </nav>
 
@@ -170,7 +171,7 @@
         <section class="s-plan" id="plan">
             <h2>Персональний план навчання</h2>
 
-            <p class="hint">Якщо обрано матеріал, план складемо за ним.</p>
+            <p class="hint">AI складе план із конкретних завдань по днях. Виконуй їх прямо тут: напиши відповідь, і AI перевірить її та зарахує завдання. Якщо обрано матеріали, план буде за ними.</p>
             <p class="locked guest-only">Доступно після входу: план зберігається у твоєму акаунті. <a href="login.html">Увійти</a></p>
 
             <input
@@ -186,11 +187,20 @@
             </div>
 
             <div id="studyplan"></div>
+            <div id="planBox"></div>
         </section>
 
         <!-- Прогрес -->
-        <section class="s-progress">
+        <section class="s-progress" id="progress">
             <h2>Мій прогрес</h2>
+
+            <div id="planProgress" class="plan-progress" hidden>
+                <div class="pp-head"><strong>План навчання</strong><b id="planPct">0%</b></div>
+                <div class="bar" role="progressbar" aria-label="Виконання плану" aria-valuemin="0" aria-valuemax="100" id="planBarWrap"><i id="planBar"></i></div>
+                <small class="pp-sub" id="planCount"></small>
+                <div class="pp-topics-title">По темах</div>
+                <ul id="topicProgress" class="topic-progress"></ul>
+            </div>
 
             <div id="progressStats" hidden>
                 <p>Пройдено тестів: <span id="testsDone">0</span></p>

@@ -145,6 +145,41 @@ function save_history($conn, $uid, $mode, $title, $level, $content) {
     return $id;
 }
 
+// ---------- План навчання із завданнями ----------
+const PASS_SCORE = 60;   // з якого балу завдання зараховується
+function plan_stats($tasks) {   // загальний відсоток і відсоток по кожній темі
+    $topics = [];
+    foreach ($tasks as $t) {
+        $k = $t["topic"];
+        $topics[$k] = $topics[$k] ?? ["topic" => $k, "done" => 0, "total" => 0, "scores" => []];
+        $topics[$k]["total"]++;
+        if ($t["status"] === "done") { $topics[$k]["done"]++; $topics[$k]["scores"][] = (int)$t["score"]; }
+    }
+    $done = count(array_filter($tasks, fn($t) => $t["status"] === "done"));
+    $list = array_values(array_map(fn($x) => ["topic" => $x["topic"], "done" => $x["done"], "total" => $x["total"],
+        "percent" => (int)round($x["done"] / $x["total"] * 100),
+        "avg_score" => $x["scores"] ? (int)round(array_sum($x["scores"]) / count($x["scores"])) : null], $topics));
+    return ["done" => $done, "total" => count($tasks), "percent" => $tasks ? (int)round($done / count($tasks) * 100) : 0, "topics" => $list];
+}
+function plan_load($conn, $uid, $pid) {   // план з усіма завданнями; $pid = 0 — останній план користувача
+    if ($pid > 0) {
+        $st = $conn->prepare("SELECT id, title, level, created_at FROM study_plans WHERE id = ? AND user_id = ?");
+        $st->bind_param("ii", $pid, $uid);
+    } else {
+        $st = $conn->prepare("SELECT id, title, level, created_at FROM study_plans WHERE user_id = ? ORDER BY id DESC LIMIT 1");
+        $st->bind_param("i", $uid);
+    }
+    $st->execute(); $p = $st->get_result()->fetch_assoc();
+    if (!$p) return null;
+    $st = $conn->prepare("SELECT id, day, focus, topic, title, task, status, score, attempts, answer, feedback FROM plan_tasks WHERE plan_id = ? ORDER BY day, id");
+    $st->bind_param("i", $p["id"]); $st->execute();
+    $p["tasks"] = $st->get_result()->fetch_all(MYSQLI_ASSOC);
+    foreach ($p["tasks"] as &$t) { $t["id"] = (int)$t["id"]; $t["day"] = (int)$t["day"]; $t["score"] = $t["score"] === null ? null : (int)$t["score"]; $t["attempts"] = (int)$t["attempts"]; }
+    unset($t);
+    $p["id"] = (int)$p["id"]; $p["stats"] = plan_stats($p["tasks"]);
+    return $p;
+}
+
 // Довантажує відсутню колонку або розширює закоротку — щоб стара структура БД не ламала код
 function col_info($conn, $table, $col) {
     $st = $conn->prepare("SELECT CHARACTER_MAXIMUM_LENGTH AS len FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?");
@@ -158,7 +193,7 @@ function ensure_column($conn, $table, $col, $def, $minLen = 0) {
 }
 
 // Таблиці створюються автоматично (один раз за сесію)
-if (($_SESSION["schema_v"] ?? 0) < 9) {
+if (($_SESSION["schema_v"] ?? 0) < 10) {
     foreach ([
         "CREATE TABLE IF NOT EXISTS Users (id INT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(100) NOT NULL, email VARCHAR(190) NOT NULL UNIQUE, password VARCHAR(255) NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP) CHARACTER SET utf8mb4",
         "CREATE TABLE IF NOT EXISTS collections (id INT AUTO_INCREMENT PRIMARY KEY, user_id INT NOT NULL, name VARCHAR(120) NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, INDEX (user_id)) CHARACTER SET utf8mb4",
@@ -168,6 +203,8 @@ if (($_SESSION["schema_v"] ?? 0) < 9) {
         "CREATE TABLE IF NOT EXISTS study_materials (id INT AUTO_INCREMENT PRIMARY KEY, user_id INT NOT NULL, name VARCHAR(255) NOT NULL, content MEDIUMTEXT NOT NULL, pages INT NOT NULL DEFAULT 0, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, INDEX (user_id)) CHARACTER SET utf8mb4",
         "CREATE TABLE IF NOT EXISTS guest_usage (ip_hash CHAR(64) NOT NULL, day DATE NOT NULL, cnt INT NOT NULL DEFAULT 0, PRIMARY KEY (ip_hash, day)) CHARACTER SET utf8mb4",
         "CREATE TABLE IF NOT EXISTS study_history (id INT AUTO_INCREMENT PRIMARY KEY, user_id INT NOT NULL, mode VARCHAR(16) NOT NULL, title VARCHAR(255) NOT NULL, level VARCHAR(16) NOT NULL DEFAULT 'medium', content MEDIUMTEXT NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, INDEX (user_id, id)) CHARACTER SET utf8mb4",
+        "CREATE TABLE IF NOT EXISTS study_plans (id INT AUTO_INCREMENT PRIMARY KEY, user_id INT NOT NULL, title VARCHAR(255) NOT NULL, level VARCHAR(16) NOT NULL DEFAULT 'medium', created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, INDEX (user_id)) CHARACTER SET utf8mb4",
+        "CREATE TABLE IF NOT EXISTS plan_tasks (id INT AUTO_INCREMENT PRIMARY KEY, plan_id INT NOT NULL, day INT NOT NULL, focus VARCHAR(255) NOT NULL DEFAULT '', topic VARCHAR(120) NOT NULL, title VARCHAR(255) NOT NULL, task TEXT NOT NULL, status VARCHAR(10) NOT NULL DEFAULT 'todo', score INT NULL, attempts INT NOT NULL DEFAULT 0, answer TEXT NULL, feedback TEXT NULL, updated_at TIMESTAMP NULL, INDEX (plan_id), FOREIGN KEY (plan_id) REFERENCES study_plans(id) ON DELETE CASCADE) CHARACTER SET utf8mb4",
         "CREATE TABLE IF NOT EXISTS guest_feedback (ip_hash CHAR(64) NOT NULL, day DATE NOT NULL, cnt INT NOT NULL DEFAULT 0, PRIMARY KEY (ip_hash, day)) CHARACTER SET utf8mb4",
     ] as $sql) $conn->query($sql);
     // приведення старих версій таблиць до структури, яку використовує код
@@ -182,7 +219,7 @@ if (($_SESSION["schema_v"] ?? 0) < 9) {
         $conn->query("ALTER TABLE ratings MODIFY user_id INT NULL");
         $conn->query("ALTER TABLE ratings ADD COLUMN is_guest TINYINT(1) NOT NULL DEFAULT 0 AFTER user_id");
     }
-    $_SESSION["schema_v"] = 9;
+    $_SESSION["schema_v"] = 10;
 }
 
 $in = json_decode(file_get_contents("php://input"), true) ?: [];
@@ -378,6 +415,98 @@ case "mat_save": {   // текст витягується з PDF у браузе
     out(201, ["success" => true, "material_id" => $st->insert_id]);
 }
 
+case "plan_create": {   // AI складає план із конкретних завдань по днях; кожне завдання потім перевіряє AI
+    $uid = login_required();
+    $topic = trim($in["topic"] ?? "");
+    $levelKey = in_array($in["level"] ?? "", ["beginner", "medium", "advanced"], true) ? $in["level"] : "medium";
+    $level = ["beginner" => "початковий", "medium" => "середній", "advanced" => "просунутий"][$levelKey];
+    $mat = material_context($conn, $uid, $in);
+    if (($topic === "" && $mat === "") || mb_strlen($topic) > 500) out(400, ["success" => false, "message" => "Впиши предмети чи тему або обери матеріал"]);
+    $title = mb_substr($topic !== "" ? $topic : ($GLOBALS["mat_names"] ?? ""), 0, 255);
+    throttle();
+    $sys = <<<TXT
+Ти AI-репетитор. Склади персональний план навчання українською. Відповідай ЛИШЕ валідним JSON:
+{"title":"коротка назва плану","days":[{"day":1,"focus":"що вивчаємо цього дня","tasks":[{"topic":"...","title":"...","task":"..."}]}]}
+Правила:
+- 7–14 днів залежно від обсягу; 1–3 завдання на день; загалом 10–24 завдання; від простого до складного, наприкінці — повторення.
+- topic — коротка назва теми (2–4 слова), однакова для всіх завдань однієї теми; 3–8 різних тем на план.
+- title — коротка назва завдання (до 8 слів).
+- task — конкретне завдання, яке вимагає ПИСЬМОВОЇ відповіді, що її можна перевірити: пояснити своїми словами, розв'язати задачу з умовою й числами, навести власні приклади, порівняти поняття, написати код чи SQL-запит, знайти помилку. Не тест із варіантами і не «прочитай/повтори». 1–3 речення, без готової відповіді.
+- Рівень складності: $level. Якщо додано навчальні матеріали — будуй план за їхніми розділами.
+- Формули пиши в LaTeX між \$...\$; у JSON екрануй зворотну скісну риску.
+TXT;
+    $d = json_decode(openai($sys, "Що вчу: " . ($topic !== "" ? $topic : "навчальні матеріали нижче") . $mat, true, 6000), true);
+    $rows = [];
+    foreach (($d["days"] ?? []) as $day) {
+        $dn = max(1, min(60, (int)($day["day"] ?? 0)));
+        foreach (($day["tasks"] ?? []) as $t) {
+            if (empty($t["title"]) || empty($t["task"])) continue;
+            $rows[] = [$dn, mb_substr((string)($day["focus"] ?? ""), 0, 255), mb_substr((string)($t["topic"] ?? "Загальне"), 0, 120), mb_substr((string)$t["title"], 0, 255), (string)$t["task"]];
+        }
+    }
+    if (count($rows) < 3) out(502, ["success" => false, "message" => "Не вдалося скласти план. Спробуй ще раз."]);
+    $rows = array_slice($rows, 0, 40);
+    $ptitle = mb_substr(trim((string)($d["title"] ?? "")) ?: $title, 0, 255);
+    $conn->begin_transaction();
+    $st = $conn->prepare("INSERT INTO study_plans (user_id, title, level) VALUES (?,?,?)");
+    $st->bind_param("iss", $uid, $ptitle, $levelKey); $st->execute(); $pid = $st->insert_id;
+    $st = $conn->prepare("INSERT INTO plan_tasks (plan_id, day, focus, topic, title, task) VALUES (?,?,?,?,?,?)");
+    foreach ($rows as [$dn, $focus, $tp, $tt, $tk]) { $st->bind_param("iissss", $pid, $dn, $focus, $tp, $tt, $tk); $st->execute(); }
+    $conn->commit();
+    save_history($conn, $uid, "plan", $ptitle, $levelKey, json_encode(["plan_id" => $pid]));
+    out(200, ["success" => true, "plan" => plan_load($conn, $uid, $pid)]);
+}
+
+case "plan_get": {   // id = 0 — останній план
+    $uid = login_required();
+    out(200, ["success" => true, "plan" => plan_load($conn, $uid, (int)($in["id"] ?? 0))]);
+}
+
+case "plan_list": {
+    $uid = login_required();
+    $st = $conn->prepare("SELECT p.id, p.title, p.created_at, COUNT(t.id) AS total, COALESCE(SUM(t.status = 'done'), 0) AS done FROM study_plans p LEFT JOIN plan_tasks t ON t.plan_id = p.id WHERE p.user_id = ? GROUP BY p.id ORDER BY p.id DESC LIMIT 50");
+    $st->bind_param("i", $uid); $st->execute();
+    out(200, ["success" => true, "plans" => $st->get_result()->fetch_all(MYSQLI_ASSOC)]);
+}
+
+case "plan_delete": {
+    $uid = login_required(); $pid = (int)($in["id"] ?? 0);
+    $st = $conn->prepare("DELETE FROM study_plans WHERE id = ? AND user_id = ?");
+    $st->bind_param("ii", $pid, $uid); $st->execute();
+    out(200, ["success" => true]);
+}
+
+case "plan_check": {   // AI перевіряє письмову відповідь на завдання плану і ставить бал 0–100
+    $uid = login_required();
+    $tid = (int)($in["task_id"] ?? 0); $answer = trim((string)($in["answer"] ?? ""));
+    if (mb_strlen($answer) < 5) out(400, ["success" => false, "message" => "Напиши відповідь на завдання"]);
+    if (mb_strlen($answer) > 6000) out(400, ["success" => false, "message" => "Відповідь задовга: максимум 6000 символів"]);
+    $st = $conn->prepare("SELECT t.id, t.plan_id, t.topic, t.title, t.task, t.status, t.score, p.level FROM plan_tasks t JOIN study_plans p ON p.id = t.plan_id WHERE t.id = ? AND p.user_id = ?");
+    $st->bind_param("ii", $tid, $uid); $st->execute();
+    $t = $st->get_result()->fetch_assoc();
+    if (!$t) out(404, ["success" => false, "message" => "Завдання не знайдено"]);
+    $level = ["beginner" => "початковий", "medium" => "середній", "advanced" => "просунутий"][$t["level"]] ?? "середній";
+    throttle();
+    $sys = <<<TXT
+Ти уважний і доброзичливий викладач. Перевір письмову відповідь студента на навчальне завдання. Рівень студента: $level.
+Оціни від 0 до 100: правильність змісту, повнота відповіді на всі частини завдання, розуміння (а не загальні слова). Зараховується від 60 балів.
+Відповідай ЛИШЕ JSON: {"score":0,"feedback":"..."}
+feedback — 2–5 речень українською, звертайся на «ти» і без роду (не «впорався/впоралася», а «тобі вдалося», «ти показуєш»): що зроблено добре; що неправильно або пропущено і як виправити. Якщо менше 60 — дай підказку, але не готову відповідь. Формули — у LaTeX між \$...\$ (у JSON екрануй зворотну скісну риску).
+Якщо відповідь не стосується завдання або порожня за змістом — score 0.
+TXT;
+    $d = json_decode(openai($sys, "Тема: {$t["topic"]}\nЗавдання: {$t["title"]}. {$t["task"]}\n\nВідповідь студента:\n$answer", true, 1200), true);
+    if (!is_array($d) || !isset($d["score"])) out(502, ["success" => false, "message" => "Не вдалося перевірити. Спробуй ще раз."]);
+    $score = max(0, min(100, (int)$d["score"])); $feedback = trim((string)($d["feedback"] ?? ""));
+    $passed = $score >= PASS_SCORE;
+    // зараховане завдання лишається зарахованим; зберігаємо найкращий бал
+    $status = ($passed || $t["status"] === "done") ? "done" : "retry";
+    $best = max($score, (int)$t["score"]);
+    $st = $conn->prepare("UPDATE plan_tasks SET status = ?, score = ?, attempts = attempts + 1, answer = ?, feedback = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?");
+    $st->bind_param("sissi", $status, $best, $answer, $feedback, $tid); $st->execute();
+    $plan = plan_load($conn, $uid, (int)$t["plan_id"]);
+    out(200, ["success" => true, "score" => $score, "passed" => $passed, "feedback" => $feedback, "plan" => $plan]);
+}
+
 case "hist_list": {   // історія навчання: останні записи (з пошуком за назвою)
     $uid = login_required();
     $q = "%" . addcslashes(mb_substr(trim($in["q"] ?? ""), 0, 100), "%_\\") . "%";
@@ -420,7 +549,9 @@ case "progress_get": {
     }
     $st = $conn->prepare("SELECT COUNT(*) AS tests, COALESCE(AVG(correct / total * 100), 0) AS avg FROM quiz_results WHERE user_id = ?");
     $st->bind_param("i", $uid); $st->execute(); $r = $st->get_result()->fetch_assoc();
-    out(200, ["success" => true, "tests" => (int)$r["tests"], "average" => (int)round($r["avg"])]);
+    $plan = plan_load($conn, $uid, (int)($in["plan_id"] ?? 0));   // прогрес за планом навчання і по темах
+    out(200, ["success" => true, "tests" => (int)$r["tests"], "average" => (int)round($r["avg"]),
+        "plan" => $plan ? ["id" => $plan["id"], "title" => $plan["title"]] + $plan["stats"] : null]);
 }
 
 case "rating_save":

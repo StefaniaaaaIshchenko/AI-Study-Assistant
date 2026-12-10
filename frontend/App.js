@@ -156,6 +156,7 @@
     const btn = e.target.closest("button"); if (!btn) return;
     if (btn.id === "askBtn") return run("ask");
     const mode = btn.dataset.mode; if (!mode) return;
+    if (mode === "plan") return createPlan();   // план — окремий інтерактивний блок із завданнями
     if (mode === "cards") {   // картки — на окремій сторінці
       const t = topic() || $("subjects")?.value.trim() || selNames();
       if (!t) { say("aiResult", "Спочатку впиши тему або обери матеріал, за яким зробити картки.", "err"); $("question").focus(); return; }
@@ -348,6 +349,10 @@
     if (!ok) return alert(data.message || "Не вдалося відкрити");
     const h = data.item;
     if (h.mode === "quiz") { startQuiz(h.questions, h.title); return; }
+    if (h.mode === "plan") {   // новий план — відкриваємо інтерактивний план із завданнями
+      let pid = 0; try { pid = JSON.parse(h.content).plan_id || 0; } catch (e) {}
+      if (pid) { await loadPlan(pid); $("planBox").scrollIntoView({ behavior: "smooth", block: "start" }); return; }
+    }
     const target = TARGET[h.mode] || "aiResult";
     showAnswer(target, h.content, h.mode, h.title);
     $(target).scrollIntoView({ behavior: "smooth", block: "start" });
@@ -371,7 +376,144 @@
     });
     $("quiz-section").hidden = false; $("quiz-section").scrollIntoView({ behavior: "smooth" });
   }
-  const showProgress = (d) => { $("testsDone").textContent = d.tests; $("testsAvg").textContent = d.average + "%"; $("progressStats").hidden = false; $("progressHint").hidden = true; };
+  function showProgress(d) {   // тести + виконання плану (загалом і по темах)
+    if (d.tests > 0) { $("testsDone").textContent = d.tests; $("testsAvg").textContent = d.average + "%"; $("progressStats").hidden = false; }
+    const p = d.plan;
+    $("planProgress").hidden = !p;
+    if (p) {
+      $("planPct").textContent = p.percent + "%"; $("planBar").style.width = p.percent + "%";
+      $("planBarWrap").setAttribute("aria-valuenow", p.percent);
+      $("planCount").textContent = `«${p.title}»: виконано ${p.done} з ${p.total} завдань`;
+      const ul = $("topicProgress"); ul.replaceChildren();
+      p.topics.forEach((t) => {
+        const li = document.createElement("li");
+        const row = document.createElement("div"); row.className = "tp-row";
+        const nm = document.createElement("span"); nm.className = "tp-name"; nm.textContent = t.topic;
+        const pc = document.createElement("b"); pc.textContent = t.percent + "%";
+        row.append(nm, pc);
+        const bar = document.createElement("div"); bar.className = "bar small"; const i = document.createElement("i"); i.style.width = t.percent + "%"; bar.append(i);
+        const sub = document.createElement("small"); sub.textContent = `${t.done} з ${t.total}` + (t.avg_score !== null ? ` · середній бал ${t.avg_score}` : "");
+        li.append(row, bar, sub); ul.append(li);
+      });
+    }
+    $("progressHint").hidden = d.tests > 0 || !!p;
+  }
+  async function refreshProgress() {
+    if (isGuest()) return;
+    const { ok, data } = await call("progress_get", { plan_id: plan?.id || 0 });
+    if (ok) showProgress(data);
+  }
+
+  /* ---------- План навчання із завданнями, які перевіряє AI ---------- */
+  let plan = null, planList = [];
+  const STATUS = { todo: "До виконання", retry: "Не зараховано", done: "Зараховано" };
+  const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+  async function loadPlan(id) {
+    const { ok, data } = await call("plan_get", { id: id || 0 });
+    if (!ok) return;
+    plan = data.plan;
+    const l = await call("plan_list"); planList = l.ok ? l.data.plans : [];
+    renderPlan(); refreshProgress();
+  }
+  async function createPlan() {
+    const t = $("subjects").value.trim() || topic();
+    if (!t && !selected.length) { say("studyplan", "Впиши предмети, які вчиш, або обери матеріал.", "err"); $("subjects").focus(); return; }
+    const btns = document.querySelectorAll('[data-mode="plan"], [data-mode="exam"]'); btns.forEach((b) => (b.disabled = true));
+    say("studyplan", "AI складає план із завданнями… Це може зайняти до пів хвилини.", "loading");
+    try {
+      const { ok, status, data } = await call("plan_create", { topic: t, level: level(), material_ids: selIds() });
+      if (status === 401) return say("studyplan", data.message, "err", true);
+      if (!ok) return say("studyplan", data.message || "Не вдалося скласти план. Спробуй ще раз.", "err");
+      $("studyplan").replaceChildren(); $("studyplan").className = "";
+      plan = data.plan;
+      const l = await call("plan_list"); planList = l.ok ? l.data.plans : [];
+      renderPlan(); refreshProgress(); loadHistory();
+      $("planBox").scrollIntoView({ behavior: "smooth", block: "start" });
+    } catch (e) { say("studyplan", "Немає зв'язку із сервером. Перевір інтернет і спробуй ще раз.", "err"); }
+    finally { btns.forEach((b) => (b.disabled = false)); }
+  }
+  function planHeader() {
+    const s = plan.stats, head = mk("div", "plan-head");
+    const top = mk("div", "plan-top");
+    top.append(mk("h3", "", plan.title));
+    const tools = mk("div", "plan-tools");
+    if (planList.length > 1) {
+      const sel = mk("select"); sel.setAttribute("aria-label", "Інший план");
+      planList.forEach((p) => { const o = mk("option", "", `${p.title} — ${p.total ? Math.round(p.done / p.total * 100) : 0}%`); o.value = p.id; o.selected = +p.id === plan.id; sel.append(o); });
+      sel.onchange = () => loadPlan(+sel.value); tools.append(sel);
+    }
+    const del = mk("button", "ghost", "Видалити план"); del.type = "button";
+    del.onclick = async () => {
+      if (!confirm(`Видалити план «${plan.title}» разом з усіма відповідями?`)) return;
+      await call("plan_delete", { id: plan.id }); plan = null; await loadPlan(0);
+      if (!plan) { $("planBox").replaceChildren(); refreshProgress(); }
+    };
+    tools.append(del); top.append(tools);
+    const bar = mk("div", "bar"); const i = mk("i"); i.style.width = s.percent + "%"; bar.append(i);
+    head.append(top, bar, mk("small", "plan-sum", `Виконано ${s.done} з ${s.total} завдань · ${s.percent}%. Завдання зараховується від 60 балів.`));
+    return head;
+  }
+  function buildTask(t) {
+    const card = mk("article", "task " + t.status); card.dataset.id = t.id;
+    const hd = mk("div", "task-hd");
+    hd.append(mk("span", "task-topic", t.topic));
+    const ttl = mk("strong", "task-title"); mathText(ttl, t.title); hd.append(ttl);
+    hd.append(mk("span", "task-status", STATUS[t.status] + (t.score !== null ? ` · ${t.score}/100` : "")));
+    const txt = mk("p", "task-text"); mathText(txt, t.task);
+    const help = mk("div", "task-help"), fb = mk("div", "task-fb");
+    if (t.feedback) { fb.append(mk("b", "", `Перевірка AI · ${t.score}/100`)); fb.append(renderMd(t.feedback)); }
+    const editor = mk("div", "task-editor"); editor.hidden = true;
+    const ta = mk("textarea"); ta.rows = 5; ta.placeholder = "Напиши відповідь своїми словами: пояснення, розв'язок, код…"; ta.value = t.answer || "";
+    ta.setAttribute("aria-label", "Відповідь на завдання: " + t.title);
+    const send = mk("button", "", "Перевірити"); send.type = "button";
+    const msg = mk("p", "task-msg"); msg.setAttribute("role", "status");
+    editor.append(ta, mk("div", "task-send"), msg); editor.querySelector(".task-send").append(send);
+    const acts = mk("div", "task-actions");
+    const doBtn = mk("button", "", t.status === "done" ? "Відповісти ще раз" : t.status === "retry" ? "Спробувати ще раз" : "Виконати"); doBtn.type = "button";
+    if (t.status === "done") doBtn.className = "ghost";
+    const exBtn = mk("button", "ghost", "Пояснити тему"); exBtn.type = "button";
+    acts.append(doBtn, exBtn);
+    doBtn.onclick = () => { editor.hidden = !editor.hidden; if (!editor.hidden) ta.focus(); };
+    exBtn.onclick = async () => {
+      exBtn.disabled = true; help.replaceChildren(mk("p", "hint", "AI пояснює тему…"));
+      const { ok, data } = await call("ai", { mode: "explain", topic: `${t.topic}: ${t.title}`, level: plan.level || level() });
+      help.replaceChildren(ok ? renderMd(data.text) : mk("p", "err", data.message || "Не вдалося отримати пояснення"));
+      exBtn.disabled = false; if (ok) loadHistory();
+    };
+    send.onclick = async () => {
+      if (ta.value.trim().length < 5) { msgOf(msg, "Напиши відповідь на завдання.", true); return; }
+      send.disabled = true; msgOf(msg, "AI перевіряє відповідь…");
+      try {
+        const { ok, data } = await call("plan_check", { task_id: t.id, answer: ta.value });
+        if (!ok) { msgOf(msg, data.message || "Не вдалося перевірити. Спробуй ще раз.", true); return; }
+        plan = data.plan;
+        const nt = plan.tasks.find((x) => x.id === t.id), fresh = buildTask(nt);
+        const r = fresh.querySelector(".task-fb");
+        r.replaceChildren(mk("b", data.passed ? "ok" : "bad", (data.passed ? "Зараховано ✓ " : "Поки не зараховано · ") + `${data.score}/100`), renderMd(data.feedback));
+        card.replaceWith(fresh);
+        $("planBox").querySelector(".plan-head").replaceWith(planHeader());
+        refreshProgress();
+      } catch (e) { msgOf(msg, "Немає зв'язку із сервером.", true); }
+      finally { send.disabled = false; }
+    };
+    card.append(hd, txt, acts, help, editor, fb);
+    return card;
+  }
+  function renderPlan() {
+    const box = $("planBox"); box.replaceChildren();
+    if (!plan) return;
+    box.append(planHeader());
+    const days = {};
+    plan.tasks.forEach((t) => { (days[t.day] = days[t.day] || { focus: t.focus, tasks: [] }).tasks.push(t); });
+    Object.keys(days).map(Number).sort((a, b) => a - b).forEach((d) => {
+      const day = mk("div", "plan-day");
+      const done = days[d].tasks.every((t) => t.status === "done");
+      const h = mk("h4", "", `День ${d}` + (done ? " ✓" : "")); day.append(h);
+      if (days[d].focus) { const f = mk("p", "day-focus"); mathText(f, days[d].focus); day.append(f); }
+      days[d].tasks.forEach((t) => day.append(buildTask(t)));
+      box.append(day);
+    });
+  }
   $("finish-quiz").addEventListener("click", async () => {
     if (current.saved || !current.qs.length) return;
     const unanswered = current.qs.filter((q, i) => !document.querySelector(`input[name="q${i}"]:checked`)).length;
@@ -398,7 +540,7 @@
       p.append("Результат не збережено. ", a, ", щоб зберігати результати тестів і бачити свій прогрес.");
       $("result-section").append(p); return;
     }
-    const { ok, data } = await call("progress_save", { correct, total, topic: current.topic }); if (ok) showProgress(data);
+    const { ok, data } = await call("progress_save", { correct, total, topic: current.topic, plan_id: plan?.id || 0 }); if (ok) showProgress(data);
   });
 
   /* ---------- Оцінка сайту ---------- */
@@ -427,8 +569,7 @@
     if (user) loadHistory(); else $("histSearch").disabled = true;
     if (user) {
       $("progressHint").textContent = "Пройди перший тест, і тут з'явиться результат."; 
-      const { ok, data } = await call("progress_get");
-      if (ok && data.tests > 0) { $("progressStats").hidden = false; $("progressHint").hidden = true; showProgress(data); }
+      loadPlan(0);   // останній план із завданнями + прогрес
     }
   })();
 })();

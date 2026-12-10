@@ -106,3 +106,32 @@ CREATE TABLE IF NOT EXISTS study_history (
   INDEX (user_id, id),
   FOREIGN KEY (user_id) REFERENCES Users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB CHARACTER SET utf8mb4;
+
+-- План навчання: AI складає завдання по днях, кожне перевіряє AI (зараховується від 60 балів)
+CREATE TABLE IF NOT EXISTS study_plans (
+  id          INT AUTO_INCREMENT PRIMARY KEY,
+  user_id     INT NOT NULL,
+  title       VARCHAR(255) NOT NULL,
+  level       VARCHAR(16) NOT NULL DEFAULT 'medium',
+  created_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX (user_id),
+  FOREIGN KEY (user_id) REFERENCES Users(id) ON DELETE CASCADE
+) ENGINE=InnoDB CHARACTER SET utf8mb4;
+
+CREATE TABLE IF NOT EXISTS plan_tasks (
+  id          INT AUTO_INCREMENT PRIMARY KEY,
+  plan_id     INT NOT NULL,
+  day         INT NOT NULL,
+  focus       VARCHAR(255) NOT NULL DEFAULT '',    -- що вивчаємо цього дня
+  topic       VARCHAR(120) NOT NULL,               -- тема (для прогресу по темах)
+  title       VARCHAR(255) NOT NULL,
+  task        TEXT NOT NULL,                       -- умова завдання
+  status      VARCHAR(10) NOT NULL DEFAULT 'todo', -- todo | retry | done
+  score       INT NULL,                            -- найкращий бал 0–100
+  attempts    INT NOT NULL DEFAULT 0,
+  answer      TEXT NULL,
+  feedback    TEXT NULL,                           -- відгук AI
+  updated_at  TIMESTAMP NULL,
+  INDEX (plan_id),
+  FOREIGN KEY (plan_id) REFERENCES study_plans(id) ON DELETE CASCADE
+) ENGINE=InnoDB CHARACTER SET utf8mb4;

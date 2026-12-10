@@ -26,6 +26,7 @@ tags:
   - name: Матеріали
   - name: Колекції
   - name: Мої теми
+  - name: План навчання
   - name: Прогрес і оцінки
 
 paths:
@@ -246,6 +247,79 @@ paths:
       summary: Видалити матеріал
       security: [ { session: [] } ]
       requestBody: { $ref: '#/components/requestBodies/MaterialId' }
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /plan_create:
+    post:
+      tags: [План навчання]
+      summary: AI складає план із завдань по днях (кожне завдання вимагає письмової відповіді)
+      security: [ { session: [] } ]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                topic: { type: string, example: 'Бази даних: нормалізація і SQL' }
+                level: { type: string, enum: [beginner, medium, advanced] }
+                material_ids: { type: array, items: { type: integer }, maxItems: 5 }
+      responses:
+        '200': { description: 'plan: id, title, level, tasks[] (id, day, focus, topic, title, task, status todo|retry|done, score, attempts, answer, feedback), stats' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /plan_get:
+    post:
+      tags: [План навчання]
+      summary: План із завданнями (id = 0 — останній)
+      security: [ { session: [] } ]
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, required: [id], properties: { id: { type: integer, example: 1 } } }
+      responses:
+        '200': { description: 'plan або null' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /plan_list:
+    post:
+      tags: [План навчання]
+      summary: Усі плани користувача з кількістю виконаних завдань
+      security: [ { session: [] } ]
+      requestBody: { $ref: '#/components/requestBodies/Empty' }
+      responses:
+        '200': { description: 'plans[]: id, title, created_at, total, done' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /plan_check:
+    post:
+      tags: [План навчання]
+      summary: AI перевіряє письмову відповідь на завдання (0–100, зараховується від 60)
+      security: [ { session: [] } ]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [task_id, answer]
+              properties:
+                task_id: { type: integer, example: 1 }
+                answer: { type: string, maxLength: 6000 }
+      responses:
+        '200': { description: 'score, passed, feedback і оновлений plan (зі stats)' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: Завдання не знайдено }
+
+  /plan_delete:
+    post:
+      tags: [План навчання]
+      summary: Видалити план разом із завданнями
+      security: [ { session: [] } ]
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, required: [id], properties: { id: { type: integer, example: 1 } } }
       responses:
         '200': { $ref: '#/components/responses/Ok' }
         '401': { $ref: '#/components/responses/Unauthorized' }

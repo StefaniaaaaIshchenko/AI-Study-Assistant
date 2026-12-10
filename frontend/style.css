@@ -329,6 +329,52 @@ input[type="file"]::file-selector-button {
 .mat-using { grid-column: 1 / -1; margin: 0; }
 .mat-using b { color: var(--amber); }
 
+/* ---------- Прогрес-бари ---------- */
+.bar { height: 10px; border-radius: 999px; background: var(--line); overflow: hidden; }
+.bar i { display: block; height: 100%; width: 0; border-radius: inherit; background: var(--amber); transition: width 0.5s; }
+.bar.small { height: 6px; }
+.plan-progress { margin-bottom: 18px; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
+.pp-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
+.pp-head b { font-family: var(--font-head); font-size: 26px; color: var(--amber); }
+.pp-sub, .topic-progress small { display: block; margin-top: 6px; color: var(--muted); font-size: 13px; }
+.pp-topics-title { margin: 16px 0 8px; font-weight: 700; font-size: 14px; }
+.topic-progress { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.tp-row { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 5px; font-size: 14px; }
+.tp-row .tp-name { color: var(--text); font-weight: 600; font-family: inherit; font-size: 14px; }
+.tp-row b { color: var(--amber); }
+
+/* ---------- План із завданнями ---------- */
+#planBox:not(:empty) { margin-top: 18px; }
+.plan-head { margin-bottom: 8px; }
+.plan-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px; }
+.plan-top h3 { margin: 0; font-size: 18px; }
+.plan-tools { display: flex; flex-wrap: wrap; gap: 8px; }
+.plan-tools select { width: auto; max-width: 260px; margin: 0; padding: 8px 36px 8px 12px; font-size: 13px; }
+.plan-tools button { padding: 8px 14px; font-size: 13px; }
+.plan-sum { display: block; margin-top: 6px; color: var(--muted); font-size: 13px; }
+.plan-day { margin-top: 20px; }
+.plan-day h4 { margin: 0 0 2px; font-size: 15px; }
+.day-focus { margin: 0 0 10px; color: var(--muted); font-size: 14px; }
+.task { margin-top: 10px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 16px; background: var(--field); }
+.task.done { border-color: rgba(74, 222, 128, 0.45); }
+.task.retry { border-color: rgba(255, 107, 107, 0.45); }
+.task-hd { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.task-topic { padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; color: #1f1600; background: var(--amber); }
+.task-title { flex: 1 1 200px; }
+.task-status { font-size: 12px; font-weight: 700; color: var(--muted); }
+.task.done .task-status { color: #4ade80; }
+.task.retry .task-status { color: #ff8a8a; }
+.task-text { margin: 10px 0 12px; line-height: 1.55; }
+.task-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.task-actions button, .task-send button { padding: 8px 16px; font-size: 13px; }
+.task-help:not(:empty), .task-fb:not(:empty) { margin-top: 12px; padding: 12px 14px; border-radius: 12px; background: #1c1a28; font-size: 14px; }
+.task-fb > b { display: block; margin-bottom: 6px; }
+.task-fb > b.ok, .task.done .task-fb > b { color: #4ade80; }
+.task-fb > b.bad { color: #ff8a8a; }
+.task-editor { margin-top: 12px; }
+.task-editor textarea { margin: 0 0 8px; }
+.task-editor p { margin: 6px 0 0; font-size: 13px; }
+
 /* ---------- Формули (KaTeX) ---------- */
 .math-block { margin: 12px 0; padding: 10px 14px; overflow-x: auto; border-radius: 12px; background: var(--field); }
 .katex { font-size: 1.12em; }
