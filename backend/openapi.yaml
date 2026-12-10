@@ -369,7 +369,7 @@ paths:
   /rating_get:
     post:
       tags: [Прогрес і оцінки]
-      summary: Оцінки сайту та останні відгуки (доступно без входу)
+      summary: Власна оцінка користувача (відгуки інших не показуються)
       requestBody: { $ref: '#/components/requestBodies/Empty' }
       responses:
         '200': { $ref: '#/components/responses/Rating' }
@@ -506,16 +506,6 @@ components:
             type: object
             properties:
               success: { type: boolean }
-              count: { type: integer, example: 12 }
-              average: { type: number, example: 4.6 }
-              recent:
-                type: array
-                items:
-                  type: object
-                  properties:
-                    name: { type: string }
-                    stars: { type: integer }
-                    comment: { type: string }
               mine:
                 nullable: true
                 type: object

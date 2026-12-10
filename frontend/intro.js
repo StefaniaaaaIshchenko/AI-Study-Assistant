@@ -10,17 +10,19 @@
   var stage = intro.querySelector('.intro-stage');
 
   var forced = location.search.indexOf('intro') !== -1;      // index.html?intro  – показати знову
-  var seen = false;
-  try { seen = sessionStorage.getItem('introSeen') === '1'; } catch (e) {}
+  var seen = false;   // вступ показується лише під час першого візиту (запам'ятовуємо в localStorage)
+  try { seen = localStorage.getItem('introSeen') === '1'; } catch (e) {}
   var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   if ((seen && !forced) || reduce) { intro.remove(); return; }
 
-  function markSeen() { try { sessionStorage.setItem('introSeen', '1'); } catch (e) {} }
-  function goToSite() {
+  function markSeen() { try { localStorage.setItem('introSeen', '1'); } catch (e) {} }
+  var done = false;
+  function goToSite() {   // прибираємо вступ повністю, щоб над сайтом не лишалося порожнього місця
+    if (done) return; done = true;
     markSeen();
-    var end = intro.offsetTop + intro.offsetHeight;
-    window.scrollTo({ top: end, behavior: 'smooth' });
+    intro.remove();
+    window.scrollTo(0, 0);
   }
   skip.addEventListener('click', goToSite);
   // якщо відео не завантажилось – просто показуємо сайт без вступу
@@ -60,6 +62,7 @@
     stage.style.opacity = current > FADE_START ? clamp(1 - (current - FADE_START) / (1 - FADE_START)) : 1;
 
     if (current > 0.97) markSeen();
+    if (target >= 0.999 && current > 0.995) { goToSite(); return; }   // догорнули до кінця — переходимо на сайт
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);

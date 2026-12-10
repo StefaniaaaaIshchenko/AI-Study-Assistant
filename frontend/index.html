@@ -7,15 +7,13 @@
 
     <title>AI Study Assistant</title>
 
-    <link rel="stylesheet" href="style.css?v=7">
-        <script src="App.js?v=9" defer></script>
-        <script src="intro.js?v=6" defer></script>
+    <link rel="stylesheet" href="style.css?v=11">
+        <script src="App.js?v=12" defer></script>
+        <script src="intro.js?v=7" defer></script>
 </head>
 
 <body>
 
-    <!-- Анімований фон -->
-    <div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
 
     <!-- Вступ: відео, яке гортається скролом -->
     <div class="intro" id="intro">
@@ -26,7 +24,7 @@
 
             <div class="intro-copy" id="introCopy">
                 <h2>Вчись швидше, з AI поруч</h2>
-                <p>Скроль вниз і заходь.</p>
+                <p>Гортай вниз, щоб перейти до сайту</p>
             </div>
 
             <div class="scroll-hint" id="scrollHint" aria-hidden="true"><span></span></div>
@@ -36,33 +34,36 @@
 
     <!-- Верхня панель -->
     <header>
-        <h1><span></span>AI Study Assistant</h1>
+        <h1><a href="#top" class="logo"><span class="logo-dot"></span>AI Study Assistant</a></h1>
 
-        <nav>
-            <a href="#" onclick="window.scrollTo({top:0});return false;">Головна</a>
+        <button type="button" class="ghost burger" id="burger" aria-label="Меню" aria-expanded="false" aria-controls="mainNav">
+            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </button>
+
+        <nav id="mainNav">
+            <a href="#top">Головна</a>
             <a href="#materials">Матеріали</a>
             <a href="#helper">AI-помічник</a>
             <a href="#plan">План навчання</a>
         </nav>
 
         <div class="auth" id="authBox">
-            <button type="button" class="ghost"
-                onclick="window.location.href='login.html'">
-                Увійти
-            </button>
-
-            <button type="button"
-                onclick="window.location.href='register.html'">
-                Зареєструватися
-            </button>
+            <a class="btn ghost" href="login.html">Увійти</a>
+            <a class="btn" href="register.html">Зареєструватися</a>
         </div>
     </header>
 
     <main>
 
-        <!-- Як це працює -->
-        <section class="s-how">
-            <h2>Як це працює</h2>
+        <!-- Головний блок -->
+        <section class="s-hero" id="top">
+            <h2>Вчись швидше з AI-помічником</h2>
+            <p class="hero-lead">Впиши тему або завантаж лекцію в PDF і отримай пояснення, конспект, тест чи флеш-картки за хвилину.</p>
+            <p class="guest-note guest-only">Ти переглядаєш сайт як гість. AI-помічник, матеріали, план і фідбек стануть доступні після входу — це безкоштовно.</p>
+            <div class="hero-actions">
+                <a class="btn" id="tryBtn" href="register.html">Спробувати</a>
+                <a class="btn ghost guest-only" href="login.html">У мене вже є акаунт</a>
+            </div>
             <ol class="steps">
                 <li><strong>Завантаж матеріали</strong>PDF з лекцій, конспектів або підручника.</li>
                 <li><strong>Обери рівень і дію</strong>Поясни тему, зроби конспект, флеш-картки або тест.</li>
@@ -76,9 +77,15 @@
 
             <p class="hint">PDF або TXT до 20 МБ. Текст із файлу зберігається у твоєму акаунті, і AI-помічник може спиратися на нього.</p>
 
+            <p class="locked guest-only">Доступно після входу.</p>
+
             <div class="mat-upload">
-                <input type="file" id="matFile" accept=".pdf,.txt,application/pdf,text/plain">
-                <button type="button" id="matUpload">Завантажити матеріали</button>
+                <label class="dropzone" id="dropzone">
+                    <input type="file" id="matFile" class="visually-hidden" accept=".pdf,.txt,application/pdf,text/plain">
+                    <b class="dz-title">Перетягни PDF або TXT сюди</b>
+                    <small class="dz-sub" id="dropName">або натисни, щоб обрати файл (до 20 МБ)</small>
+                </label>
+                <button type="button" id="matUpload">Завантажити</button>
             </div>
             <p id="matMsg" role="status"></p>
 
@@ -93,30 +100,34 @@
         <section class="s-helper" id="helper">
             <h2>AI-помічник</h2>
 
+            <p class="locked guest-only">Доступно після входу. <a href="login.html">Увійти</a></p>
+
+            <label for="question" class="field-label">Тема або питання</label>
+            <div class="ask-box">
+                <textarea id="question" rows="3" placeholder="Наприклад: бінарна купа, закон Ома або «чим стек відрізняється від черги?»"></textarea>
+                <button class="send-button" id="askBtn" type="button" aria-label="Надіслати питання" title="Надіслати (Enter)">
+                    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </button>
+            </div>
+            <p class="hint field-hint">Enter — поставити питання, Shift + Enter — новий рядок.</p>
+
             <div class="level">
-                <label for="difficulty">Обери рівень складності:</label>
+                <label for="difficulty">Рівень складності</label>
                 <select id="difficulty">
                     <option value="beginner">Початковий</option>
-                    <option value="medium">Середній</option>
+                    <option value="medium" selected>Середній</option>
                     <option value="advanced">Просунутий</option>
                 </select>
             </div>
 
-            <p class="hint mat-using" id="matUsing">Матеріал не обрано: AI відповідає за темою з поля нижче.</p>
+            <p class="hint mat-using" id="matUsing">Матеріал не обрано: AI відповідає за темою з поля вище.</p>
 
-            <button type="button">Пояснити тему</button>
-            <button type="button">Згенерувати конспект</button>
-            <button type="button">Згенерувати флеш-картки</button>
-            <button type="button">Згенерувати тест</button>
+            <button type="button" data-mode="explain">Пояснити тему</button>
+            <button type="button" data-mode="summary">Згенерувати конспект</button>
+            <button type="button" data-mode="cards">Згенерувати флеш-картки</button>
+            <button type="button" data-mode="quiz">Згенерувати тест</button>
 
-            <div id="aiResult"></div>
-
-            <div class="ask-box">
-                <textarea id="question" placeholder="Або постав своє запитання: що саме тобі незрозуміло?"></textarea>
-                <button class="send-button"  id="askBtn" type="button">☞</button>
-            </div>
-
-            <div id="answer"></div>
+            <div id="aiResult" aria-live="polite"></div>
         </section>
 
         <!-- Тестування -->
@@ -150,17 +161,19 @@
         <section class="s-plan" id="plan">
             <h2>Персональний план навчання</h2>
 
-            <p class="hint">План складемо на основі матеріалів із розділу «Навчальні матеріали».</p>
+            <p class="hint">Якщо обрано матеріал, план складемо за ним.</p>
+            <p class="locked guest-only">Доступно після входу.</p>
 
             <input
                 type="text"
                 id="subjects"
-                placeholder="Які предмети вчиш? Наприклад: програмування, математика, біологія"
+                placeholder="Напр.: математика, програмування"
+                aria-label="Які предмети вчиш"
             >
 
             <div class="plan-actions">
-                <button type="button">Створити план навчання</button>
-                <button type="button" class="ghost">Підготувати до іспиту</button>
+                <button type="button" data-mode="plan">Створити план навчання</button>
+                <button type="button" class="ghost" data-mode="exam">Підготувати до іспиту</button>
             </div>
 
             <div id="studyplan"></div>
@@ -170,32 +183,33 @@
         <section class="s-progress">
             <h2>Мій прогрес</h2>
 
-            <p>Пройдено тестів: <span id="testsDone">0</span></p>
-            <p>Середній результат: <span id="testsAvg">0%</span></p>
-            <p class="hint" id="progressHint">Увійди в акаунт, щоб бачити свій прогрес.</p>
+            <div id="progressStats" hidden>
+                <p>Пройдено тестів: <span id="testsDone">0</span></p>
+                <p>Середній результат: <span id="testsAvg">0%</span></p>
+            </div>
+            <p class="hint" id="progressHint">Тут з'являться твої результати тестів. <a href="register.html">Зареєструйся</a>, щоб відстежувати прогрес.</p>
         </section>
-        <!-- Оцінка сайту -->
+        <!-- Фідбек -->
         <section class="s-rating">
-            <h2>Оціни сайт</h2>
+            <h2>Залиш фідбек</h2>
+            <p class="hint">Як тобі сайт? Відгук побачить лише автор.</p>
+            <p class="locked guest-only">Доступно після входу.</p>
 
-            <div id="stars">
-                <button type="button" data-v="1">★</button>
-                <button type="button" data-v="2">★</button>
-                <button type="button" data-v="3">★</button>
-                <button type="button" data-v="4">★</button>
-                <button type="button" data-v="5">★</button>
+            <div id="stars" role="radiogroup" aria-label="Оцінка від 1 до 5">
+                <button type="button" role="radio" data-v="1" aria-label="1 з 5">★</button>
+                <button type="button" role="radio" data-v="2" aria-label="2 з 5">★</button>
+                <button type="button" role="radio" data-v="3" aria-label="3 з 5">★</button>
+                <button type="button" role="radio" data-v="4" aria-label="4 з 5">★</button>
+                <button type="button" role="radio" data-v="5" aria-label="5 з 5">★</button>
             </div>
 
-            <textarea id="rateComment"
-                placeholder="Залиш відгук..."></textarea>
+            <div class="rate-row">
+                <textarea id="rateComment" rows="2" aria-label="Відгук"
+                    placeholder="Що сподобалось або що варто покращити?"></textarea>
+                <button type="button" id="rateSend">Надіслати</button>
+            </div>
 
-            <button type="button" id="rateSend">
-                Надіслати оцінку
-            </button>
-
-            <p id="rateMsg"></p>
-            <p id="rateSummary"></p>
-            <ul id="rateList"></ul>
+            <p id="rateMsg" role="status"></p>
         </section>
     </main>
 
@@ -210,14 +224,13 @@
                 <h3>Контакти</h3>
                 <ul>
                     <li><a href="mailto:stefania.ishchenko@gmail.com">stefania.ishchenko@gmail.com</a></li>
-                    <li><a href="tel:+380662878289">+38 (066) 287-82-89</a></li>
                 </ul>
             </div>
             <div>
                 <h3>Соцмережі</h3>
                 <ul>
-                    <li><a href="#">Instagram</a></li>
-                    <li><a href="#">Telegram</a></li>
+                    <li><a href="https://www.instagram.com/stephanie.ishchenko/" target="_blank" rel="noopener">Instagram</a></li>
+                    <li><a href="https://t.me/stefiishchenko" target="_blank" rel="noopener">Telegram</a></li>
                 </ul>
             </div>
             <div>

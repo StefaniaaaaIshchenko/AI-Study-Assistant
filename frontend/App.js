@@ -19,6 +19,8 @@
       const out = document.createElement("button"); out.type = "button"; out.className = "ghost"; out.textContent = "Вийти";
       out.onclick = async () => { await call("logout"); location.reload(); };
       box.append(hi, out);
+      $("tryBtn").href = "#helper";   // для користувача «Спробувати» веде одразу до помічника
+      $("tryBtn").onclick = (e) => { e.preventDefault(); $("helper").scrollIntoView({ behavior: "smooth" }); setTimeout(() => $("question").focus(), 400); };
       return data.user;
     } catch (e) { return null; }
   }
@@ -26,41 +28,109 @@
   /* ---------- AI-помічник ---------- */
   const level = () => $("difficulty")?.value || "medium";
   const topic = () => $("question").value.trim();
-  const MODES = {
-    "Пояснити тему": ["explain", "aiResult"], "Згенерувати конспект": ["summary", "aiResult"], "Згенерувати тест": ["quiz", "aiResult"],
-    "Створити план навчання": ["plan", "studyplan"], "Підготувати до іспиту": ["exam", "studyplan"],
-  };
-  function say(id, text, err, login) {
-    const el = $(id); el.className = err ? "ai-out err" : "ai-out"; el.style.whiteSpace = "pre-wrap"; el.textContent = text;
+  const TARGET = { explain: "aiResult", summary: "aiResult", quiz: "aiResult", ask: "aiResult", plan: "studyplan", exam: "studyplan" };
+  const TITLES = { explain: "Пояснення", summary: "Конспект", ask: "Відповідь", plan: "План навчання", exam: "Підготовка до іспиту" };
+  const aiButtons = () => document.querySelectorAll("[data-mode], #askBtn");
+
+  function say(id, text, kind, login) {   // kind: "" | "err" | "loading"
+    const el = $(id); el.className = "ai-out" + (kind ? " " + kind : ""); el.textContent = text;
     if (login) { const a = document.createElement("a"); a.href = "login.html"; a.textContent = " Увійти"; el.appendChild(a); }
   }
-  async function run(mode, target, btn) {
-    const t = target === "studyplan" ? ($("subjects").value.trim() || topic()) : topic();
-    const useMat = material.id;   // якщо матеріал обрано, AI спирається на нього
-    if (!t && !useMat) return say(target, target === "studyplan" ? "Впиши предмети, які вчиш, або обери матеріал." : "Спочатку впиши тему або запитання в поле нижче, або обери матеріал.", true);
-    btn.disabled = true; say(target, "AI працює над відповіддю…");
-    try {
-      const { ok, status, data } = await call("ai", { mode, topic: t, level: level(), material_id: useMat || 0 });
-      if (status === 401) return say(target, data.message, true, true);
-      if (!ok) return say(target, data.message || "Помилка. Спробуй ще раз.", true);
-      if (mode === "quiz") { say(target, "Тест готовий — він нижче."); startQuiz(data.questions, t || material.name); } else say(target, data.text);
-    } catch (e) { say(target, "Не вдалося зв'язатися із сервером.", true); }
-    finally { btn.disabled = false; }
+
+  // Безпечний рендер Markdown: лише заголовки, списки, **жирний**, `код` і блоки коду; без innerHTML
+  function inline(parent, str) {
+    const re = /(\*\*[^*]+\*\*|`[^`]+`)/g; let last = 0, m;
+    while ((m = re.exec(str))) {
+      if (m.index > last) parent.append(str.slice(last, m.index));
+      const bold = m[0].startsWith("**"), n = document.createElement(bold ? "strong" : "code");
+      n.textContent = bold ? m[0].slice(2, -2) : m[0].slice(1, -1); parent.append(n); last = re.lastIndex;
+    }
+    if (last < str.length) parent.append(str.slice(last));
+  }
+  function renderMd(text) {
+    const root = document.createElement("div"); root.className = "md";
+    let list = null, type = "", inCode = false, code = [];
+    for (const raw of text.replace(/\r/g, "").split("\n")) {
+      if (raw.trim().startsWith("```")) {
+        if (inCode) { const pre = document.createElement("pre"); pre.textContent = code.join("\n"); root.append(pre); code = []; inCode = false; }
+        else { list = null; inCode = true; }
+        continue;
+      }
+      if (inCode) { code.push(raw); continue; }
+      const line = raw.trim(); let m;
+      if (!line) { list = null; continue; }
+      if ((m = line.match(/^(#{1,4})\s+(.*)$/))) { list = null; const h = document.createElement(m[1].length <= 2 ? "h3" : "h4"); inline(h, m[2].replace(/\*\*/g, "")); root.append(h); continue; }
+      if ((m = line.match(/^([-*•])\s+(.*)$/)) || (m = line.match(/^(\d+)[.)]\s+(.*)$/))) {
+        const t = /\d/.test(m[1]) ? "ol" : "ul";
+        if (!list || type !== t) { list = document.createElement(t); type = t; root.append(list); }
+        const li = document.createElement("li"); inline(li, m[2]); list.append(li); continue;
+      }
+      list = null; const p = document.createElement("p"); inline(p, line); root.append(p);
+    }
+    if (inCode && code.length) { const pre = document.createElement("pre"); pre.textContent = code.join("\n"); root.append(pre); }
+    return root;
+  }
+  function savePdf(node, title) {   // друк відповіді в PDF через вікно браузера
+    const w = window.open("", "_blank"); if (!w) return;
+    w.document.title = title;
+    const st = w.document.createElement("style");
+    st.textContent = "body{font:16px/1.6 Georgia,serif;max-width:720px;margin:40px auto;padding:0 20px;color:#111}h1{font-size:24px}h3,h4{margin:1.2em 0 .4em}pre,code{background:#f2f2f2;font-family:Menlo,monospace}pre{padding:12px;white-space:pre-wrap}";
+    w.document.head.append(st);
+    const h = w.document.createElement("h1"); h.textContent = title;
+    w.document.body.append(h, w.document.importNode(node, true));
+    w.focus(); w.print();
+  }
+  function showAnswer(id, text, mode, t) {
+    const el = $(id); el.className = "ai-out"; el.replaceChildren();
+    const content = renderMd(text);
+    const tools = document.createElement("div"); tools.className = "ai-tools";
+    const copy = document.createElement("button"); copy.type = "button"; copy.className = "ghost"; copy.textContent = "Копіювати";
+    copy.onclick = async () => { try { await navigator.clipboard.writeText(text); copy.textContent = "Скопійовано"; } catch (e) { copy.textContent = "Не вдалося скопіювати"; } setTimeout(() => (copy.textContent = "Копіювати"), 1800); };
+    const pdf = document.createElement("button"); pdf.type = "button"; pdf.className = "ghost"; pdf.textContent = "Зберегти в PDF";
+    pdf.onclick = () => savePdf(content, (TITLES[mode] || "Відповідь") + (t ? ": " + t : ""));
+    tools.append(copy, pdf); el.append(content, tools);
   }
 
-  // Картки: перехід на окрему сторінку з темою (перехоплюємо раніше за інші обробники)
+  async function run(mode) {
+    const target = TARGET[mode];
+    const t = target === "studyplan" ? ($("subjects").value.trim() || topic()) : topic();
+    const useMat = material.id;   // якщо матеріал обрано, AI спирається на нього
+    if (!t && !useMat) { say(target, target === "studyplan" ? "Впиши предмети, які вчиш, або обери матеріал." : "Спочатку впиши тему або питання в поле вище або обери матеріал.", "err"); if (target !== "studyplan") $("question").focus(); return; }
+    aiButtons().forEach((b) => (b.disabled = true));   // без повторних кліків, поки AI думає
+    say(target, mode === "quiz" ? "AI складає тест…" : "AI думає…", "loading");
+    try {
+      const { ok, status, data } = await call("ai", { mode, topic: t, level: level(), material_id: useMat || 0 });
+      if (status === 401) return say(target, data.message, "err", true);
+      if (!ok) return say(target, data.message || "Не вдалося отримати відповідь. Спробуй ще раз.", "err");
+      if (mode === "quiz") { say(target, "Тест готовий, він нижче."); startQuiz(data.questions, t || material.name); }
+      else showAnswer(target, data.text, mode, t || material.name);
+    } catch (e) { say(target, "Немає зв'язку із сервером. Перевір інтернет і спробуй ще раз.", "err"); }
+    finally { if (!document.body.classList.contains("guest")) aiButtons().forEach((b) => (b.disabled = false)); }
+  }
+
   document.addEventListener("click", (e) => {
     const btn = e.target.closest("button"); if (!btn) return;
-    if (btn.textContent.includes("флеш-картки")) {
-      e.stopImmediatePropagation();
+    if (btn.id === "askBtn") return run("ask");
+    const mode = btn.dataset.mode; if (!mode) return;
+    if (mode === "cards") {   // картки — на окремій сторінці
       const t = topic() || $("subjects")?.value.trim() || material.name;
-      if (!t) { $("question").focus(); $("question").placeholder = "Спочатку впиши тему або обери матеріал, за яким зробити картки"; return; }
+      if (!t) { say("aiResult", "Спочатку впиши тему або обери матеріал, за яким зробити картки.", "err"); $("question").focus(); return; }
       sessionStorage.setItem("fcRequest", JSON.stringify({ topic: t, level: level(), material_id: material.id || 0 }));
       location.href = "flashcards.html"; return;
     }
-    if (btn.id === "askBtn") return run("ask", "answer", btn);
-    const m = MODES[btn.textContent.trim()]; if (m) run(m[0], m[1], btn);
-  }, true);
+    run(mode);
+  });
+  // Enter — надіслати питання, Shift+Enter — новий рядок
+  $("question").addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!$("askBtn").disabled) run("ask"); }
+  });
+
+  /* ---------- Меню на мобільному ---------- */
+  $("burger").addEventListener("click", () => {
+    const open = document.body.classList.toggle("nav-open");
+    $("burger").setAttribute("aria-expanded", open);
+  });
+  $("mainNav").addEventListener("click", (e) => { if (e.target.closest("a")) { document.body.classList.remove("nav-open"); $("burger").setAttribute("aria-expanded", "false"); } });
 
   /* ---------- Навчальні матеріали ---------- */
   const PDFJS = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/";
@@ -94,14 +164,14 @@
     material = m ? { id: +m.id, name: m.name } : { id: 0, name: "" };
     sessionStorage.setItem("material", JSON.stringify(material));
     const u = $("matUsing"); u.replaceChildren();
-    if (material.id) { const b = document.createElement("b"); b.textContent = material.name; u.append("Працюємо з матеріалом: ", b, ". Тему можна уточнити в полі нижче або залишити порожньою."); }
-    else u.textContent = "Матеріал не обрано: AI відповідає за темою з поля нижче.";
+    if (material.id) { const b = document.createElement("b"); b.textContent = material.name; u.append("Працюємо з матеріалом: ", b, ". Тему можна уточнити в полі вище або залишити порожньою."); }
+    else u.textContent = "Матеріал не обрано: AI відповідає за темою з поля вище.";
     $("matList").querySelectorAll("li").forEach((li) => li.classList.toggle("active", +li.dataset.id === material.id));
   }
 
   async function loadMaterials(logged) {
     const ul = $("matList"); ul.replaceChildren();
-    if (!logged) { matMsg("Увійди в акаунт, щоб завантажувати матеріали."); useMaterial(null); return; }
+    if (!logged) { useMaterial(null); return; }
     const { ok, data } = await call("mat_list");
     if (!ok) return matMsg(data.message || "Не вдалося завантажити список матеріалів", true);
     const items = [{ id: 0, name: "Без матеріалу (лише тема)" }, ...data.materials];
@@ -131,6 +201,16 @@
     if (material.id && !data.materials.some((m) => +m.id === material.id)) useMaterial(null); else useMaterial(material.id ? material : null);
   }
 
+  // Зона перетягування файлу
+  const dz = $("dropzone"), showName = () => { const f = $("matFile").files[0]; $("dropName").textContent = f ? "Обрано: " + f.name : "або натисни, щоб обрати файл (до 20 МБ)"; dz.classList.toggle("has-file", !!f); };
+  $("matFile").addEventListener("change", showName);
+  ["dragenter", "dragover"].forEach((ev) => dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.add("over"); }));
+  ["dragleave", "drop"].forEach((ev) => dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.remove("over"); }));
+  dz.addEventListener("drop", (e) => {
+    if (document.body.classList.contains("guest") || !e.dataTransfer.files.length) return;
+    const dt = new DataTransfer(); dt.items.add(e.dataTransfer.files[0]); $("matFile").files = dt.files; showName();
+  });
+
   $("matUpload").addEventListener("click", async (e) => {
     const btn = e.currentTarget, file = $("matFile").files[0];
     if (!file) return matMsg("Спочатку обери файл PDF або TXT.", true);
@@ -145,7 +225,7 @@
       if (status === 401) return matMsg("Увійди в акаунт, щоб завантажувати матеріали.", true);
       if (!ok) return matMsg(data.message || "Не вдалося зберегти", true);
       matMsg(text.length > 300000 ? "Збережено (файл дуже великий, тому взято перші 300 тис. символів)." : "Матеріал збережено ✓");
-      $("matFile").value = "";
+      $("matFile").value = ""; showName();
       material = { id: data.material_id, name: file.name.replace(/\.(pdf|txt)$/i, "") };
       await loadMaterials(true);
     } catch (err) { matMsg(err.message || "Не вдалося прочитати файл", true); }
@@ -168,7 +248,7 @@
     });
     $("quiz-section").hidden = false; $("quiz-section").scrollIntoView({ behavior: "smooth" });
   }
-  const showProgress = (d) => { $("testsDone").textContent = d.tests; $("testsAvg").textContent = d.average + "%"; };
+  const showProgress = (d) => { $("testsDone").textContent = d.tests; $("testsAvg").textContent = d.average + "%"; $("progressStats").hidden = false; $("progressHint").hidden = true; };
   $("finish-quiz").addEventListener("click", async () => {
     if (current.saved || !current.qs.length) return;
     const unanswered = current.qs.filter((q, i) => !document.querySelector(`input[name="q${i}"]:checked`)).length;
@@ -181,7 +261,9 @@
       fs.querySelector(".fb")?.remove();
       const ok = sel && +sel.value === q.correct; if (ok) correct++;
       const fb = document.createElement("p"); fb.className = "fb";
-      fb.textContent = (ok ? "✓ Правильно. " : "✗ Правильна відповідь: " + q.options[q.correct] + ". ") + (q.explanation || ""); fs.appendChild(fb);
+      fb.className = "fb " + (ok ? "ok" : "bad");
+      fb.textContent = (ok ? "Правильно. " : "Неправильно. Правильна відповідь: " + q.options[q.correct] + ". ") + (q.explanation || ""); fs.appendChild(fb);
+      fs.querySelectorAll("label").forEach((l, j) => { if (j === q.correct) l.classList.add("right"); else if (sel && +sel.value === j) l.classList.add("wrong"); });
     });
     const total = current.qs.length;
     $("correct").textContent = correct + " з " + total; $("score").textContent = Math.round(correct / total * 100) + "%";
@@ -193,28 +275,28 @@
   let value = 0;
   const paint = (v) => $("stars").querySelectorAll("button").forEach((b) => { b.classList.toggle("on", +b.dataset.v <= v); b.setAttribute("aria-checked", +b.dataset.v === v); });
   $("stars").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { value = +b.dataset.v; paint(value); } });
-  function showRating(d) {
-    $("rateSummary").textContent = d.count ? `Середня оцінка ${d.average} з 5 · відгуків: ${d.count}` : "Оцінок ще немає. Стань першим!";
-    const ul = $("rateList"); ul.replaceChildren();
-    d.recent.forEach((r) => {
-      const li = document.createElement("li"), who = document.createElement("strong"), p = document.createElement("span");
-      who.textContent = r.name + " · " + "★".repeat(r.stars); p.textContent = r.comment; li.append(who, p); ul.appendChild(li);
-    });
-    if (d.mine && !value) { value = d.mine.stars; paint(value); $("rateComment").value = d.mine.comment || ""; }
+  function showRating(d) {   // показуємо лише власну оцінку користувача, щоб він міг її змінити
+    if (d && d.mine && !value) { value = d.mine.stars; paint(value); $("rateComment").value = d.mine.comment || ""; }
   }
   $("rateSend").addEventListener("click", async () => {
     if (!value) return msgOf($("rateMsg"), "Обери оцінку від 1 до 5 зірок", true);
     const { ok, status, data } = await call("rating_save", { stars: value, comment: $("rateComment").value });
     if (status === 401) return msgOf($("rateMsg"), "Щоб оцінити сайт, спочатку увійди в акаунт.", true);
     if (!ok) return msgOf($("rateMsg"), data.message || "Не вдалося надіслати", true);
-    msgOf($("rateMsg"), "Дякуємо за оцінку!"); showRating(data);
+    msgOf($("rateMsg"), "Дякуємо! Твій відгук надіслано.");
   });
 
   /* ---------- Старт ---------- */
   (async () => {
     const user = await initAuth();
+    document.body.classList.toggle("guest", !user);
+    if (!user) document.querySelectorAll("[data-mode], #askBtn, #matUpload, #matFile, #question, #subjects, #difficulty, #stars button, #rateComment, #rateSend").forEach((b) => (b.disabled = true));
     loadMaterials(!!user);
-    try { showRating((await call("rating_get")).data); } catch (e) { $("rateSummary").textContent = ""; }
-    if (user) { $("progressHint").hidden = true; const { ok, data } = await call("progress_get"); if (ok) showProgress(data); }
+    if (user) { try { showRating((await call("rating_get")).data); } catch (e) {} }
+    if (user) {
+      $("progressHint").textContent = "Пройди перший тест, і тут з'явиться результат."; 
+      const { ok, data } = await call("progress_get");
+      if (ok && data.tests > 0) { $("progressStats").hidden = false; $("progressHint").hidden = true; showProgress(data); }
+    }
   })();
 })();

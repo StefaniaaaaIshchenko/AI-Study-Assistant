@@ -158,7 +158,7 @@ case "ai": {   // explain | summary | quiz | plan | exam | ask
     if (($topic === "" && $mat === "") || mb_strlen($topic) > 1500) out(400, ["success" => false, "message" => "Впиши тему або запитання чи обери матеріал"]);
     if ($topic === "") $topic = "Опрацюй увесь навчальний матеріал нижче";
     throttle();
-    $base = "Ти AI-репетитор для студентів. Відповідай українською, чітко й структуровано, без вступів. Не використовуй Markdown (символи **, #, ```): заголовки пиши звичайним текстом із нового рядка, списки — через «•» або нумерацію. Рівень складності: $level.";
+    $base = "Ти AI-репетитор для студентів. Відповідай українською, чітко й структуровано, без вступів. Форматуй відповідь у Markdown: короткі заголовки через ##, списки через «-» або нумерацію, ключові терміни **жирним**, код — у блоках ```. Без таблиць. Рівень складності: $level.";
     $prompts = [
         "explain" => "$base Поясни тему простими словами з прикладами та аналогіями.",
         "summary" => "$base Зроби стислий конспект теми: ключові поняття, тези, формули (якщо є), короткий підсумок.",
@@ -314,15 +314,14 @@ case "rating_get": {
         $st = $conn->prepare("INSERT INTO ratings (user_id, stars, comment) VALUES (?,?,?) ON DUPLICATE KEY UPDATE stars = VALUES(stars), comment = VALUES(comment), created_at = CURRENT_TIMESTAMP");
         $st->bind_param("iis", $uid, $stars, $comment); $st->execute();
     }
-    $s = $conn->query("SELECT COUNT(*) AS n, COALESCE(AVG(stars), 0) AS avg FROM ratings")->fetch_assoc();
-    $recent = $conn->query("SELECT u.name, r.stars, r.comment FROM ratings r JOIN Users u ON u.id = r.user_id WHERE r.comment <> '' ORDER BY r.created_at DESC LIMIT 5")->fetch_all(MYSQLI_ASSOC);
-    foreach ($recent as &$r) $r["stars"] = (int)$r["stars"]; unset($r);
+    // Відгуки інших користувачів не віддаються: їх бачить лише адміністратор у базі даних (таблиця ratings)
     $mine = null;
     if (!empty($_SESSION["user_id"])) {
         $st = $conn->prepare("SELECT stars, comment FROM ratings WHERE user_id = ?");
         $st->bind_param("i", $_SESSION["user_id"]); $st->execute(); $mine = $st->get_result()->fetch_assoc();
     }
-    out(200, ["success" => true, "count" => (int)$s["n"], "average" => round((float)$s["avg"], 1), "recent" => $recent, "mine" => $mine]);
+    if ($mine) $mine["stars"] = (int)$mine["stars"];
+    out(200, ["success" => true, "mine" => $mine]);
 }
 
 default:

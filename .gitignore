@@ -8,3 +8,5 @@ config.php
 backend/database.php
 backend/db_hosting.php
 .backup_claude/
+*.zip
+backend/check_db.php
