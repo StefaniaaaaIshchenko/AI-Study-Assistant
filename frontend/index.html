@@ -7,8 +7,8 @@
 
     <title>AI Study Assistant</title>
 
-    <link rel="stylesheet" href="style.css?v=15">
-        <script src="App.js?v=16" defer></script>
+    <link rel="stylesheet" href="style.css?v=16">
+        <script src="App.js?v=17" defer></script>
         <script src="intro.js?v=7" defer></script>
 </head>
 
@@ -81,17 +81,16 @@
 
             <div class="mat-upload">
                 <label class="dropzone" id="dropzone">
-                    <input type="file" id="matFile" class="visually-hidden" accept=".pdf,.txt,application/pdf,text/plain">
-                    <b class="dz-title">Перетягни PDF або TXT сюди</b>
-                    <small class="dz-sub" id="dropName">або натисни, щоб обрати файл (до 20 МБ)</small>
+                    <input type="file" id="matFile" class="visually-hidden" multiple accept=".pdf,.txt,application/pdf,text/plain">
+                    <b class="dz-title">Перетягни сюди один або кілька PDF чи TXT</b>
+                    <small class="dz-sub" id="dropName">або натисни, щоб обрати файли (до 20 МБ кожен). Завантаження почнеться одразу, можна докидати ще.</small>
                 </label>
-                <button type="button" id="matUpload">Завантажити</button>
             </div>
             <p id="matMsg" role="status"></p>
 
             <div>
                 <h3>Мої матеріали</h3>
-                <p class="hint">Обери матеріал, і пояснення, конспект, тест, картки та план будуть складені за ним.</p>
+                <p class="hint">Познач один або кілька матеріалів (до 5), і пояснення, конспект, тест, картки та план будуть складені за ними.</p>
                 <ul id="matList" class="mat-list"></ul>
             </div>
         </section>

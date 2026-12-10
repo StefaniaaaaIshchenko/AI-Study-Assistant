@@ -111,14 +111,25 @@ function openai($system, $user, $json = false, $max = 2500) {   // універ�
     return $text;
 }
 
-// Текст завантаженого матеріалу користувача, який додається до запиту в AI як контекст
-function material_context($conn, $uid, $mid) {
-    if ($mid <= 0) return "";
+// Текст обраних матеріалів користувача (до MAX_MATERIALS), який додається до запиту в AI як контекст.
+// Приймає material_ids: [1, 2, ...] (або старе поле material_id). Обсяг тексту ділиться порівну між матеріалами.
+const MAX_MATERIALS = 5;
+const MATERIAL_CHARS = 24000;
+function material_context($conn, $uid, $in) {
+    $ids = is_array($in["material_ids"] ?? null) ? $in["material_ids"] : [$in["material_id"] ?? 0];
+    $ids = array_slice(array_values(array_unique(array_filter(array_map("intval", $ids), fn($x) => $x > 0))), 0, MAX_MATERIALS);
+    if (!$ids) return "";
     $st = $conn->prepare("SELECT name, content FROM study_materials WHERE id = ? AND user_id = ?");
-    $st->bind_param("ii", $mid, $uid); $st->execute();
-    $m = $st->get_result()->fetch_assoc();
-    if (!$m) out(404, ["success" => false, "message" => "Матеріал не знайдено"]);
-    return "\n\n--- Навчальний матеріал «" . $m["name"] . "» (спирайся насамперед на нього) ---\n" . mb_substr($m["content"], 0, 15000);
+    $mats = [];
+    foreach ($ids as $mid) {
+        $st->bind_param("ii", $mid, $uid); $st->execute();
+        if ($m = $st->get_result()->fetch_assoc()) $mats[] = $m;
+    }
+    if (!$mats) out(404, ["success" => false, "message" => "Матеріал не знайдено"]);
+    $share = intdiv(MATERIAL_CHARS, count($mats));
+    $txt = "\n\n--- Навчальні матеріали користувача (спирайся насамперед на них" . (count($mats) > 1 ? ", поєднуй інформацію з усіх" : "") . ") ---";
+    foreach ($mats as $m) $txt .= "\n\n### Матеріал «" . $m["name"] . "»\n" . mb_substr($m["content"], 0, $share);
+    return $txt;
 }
 
 // Довантажує відсутню колонку або розширює закоротку — щоб стара структура БД не ламала код
@@ -207,7 +218,7 @@ case "ai": {   // explain | summary | quiz | plan | exam | ask
     $uid = ai_user($conn, $mode === "quiz" ? "demo" : "text", $mode);   // користувач або гість із безкоштовними запитами
     $topic = trim($in["topic"] ?? "");
     $level = ["beginner" => "початковий", "medium" => "середній", "advanced" => "просунутий"][$in["level"] ?? ""] ?? "середній";
-    $mat = material_context($conn, $uid, (int)($in["material_id"] ?? 0));
+    $mat = material_context($conn, $uid, $in);
     if (($topic === "" && $mat === "") || mb_strlen($topic) > 1500) out(400, ["success" => false, "message" => "Впиши тему або запитання чи обери матеріал"]);
     if ($topic === "") $topic = "Опрацюй увесь навчальний матеріал нижче";
     throttle();
@@ -236,7 +247,7 @@ case "flashcards": {
     $topic = trim($in["topic"] ?? "");
     $level = in_array($in["level"] ?? "", ["beginner", "medium", "advanced"]) ? $in["level"] : "medium";
     $count = max(4, min(16, (int)($in["count"] ?? 10)));
-    $mat = material_context($conn, $uid, (int)($in["material_id"] ?? 0));
+    $mat = material_context($conn, $uid, $in);
     if (($topic === "" && $mat === "") || mb_strlen($topic) > 500) out(400, ["success" => false, "message" => "Вкажи тему на головній сторінці"]);
     throttle();
     $sys = <<<TXT

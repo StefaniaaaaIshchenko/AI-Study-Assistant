@@ -112,19 +112,19 @@
   async function run(mode) {
     const target = TARGET[mode];
     const t = target === "studyplan" ? ($("subjects").value.trim() || topic()) : topic();
-    const useMat = material.id;   // якщо матеріал обрано, AI спирається на нього
+    const useMat = selected.length;   // якщо матеріали обрано, AI спирається на них
     if (!t && !useMat) { say(target, target === "studyplan" ? "Впиши предмети, які вчиш, або обери матеріал." : "Спочатку впиши тему або питання в поле вище або обери матеріал.", "err"); if (target !== "studyplan") $("question").focus(); return; }
     aiButtons().forEach((b) => (b.disabled = true));   // без повторних кліків, поки AI думає
     say(target, mode === "quiz" ? "AI складає тест…" : "AI думає…", "loading");
     try {
-      const { ok, status, data } = await call("ai", { mode, topic: t, level: level(), material_id: useMat || 0 });
+      const { ok, status, data } = await call("ai", { mode, topic: t, level: level(), material_ids: selIds() });
       if (data.guest_left !== undefined) guestLeft = data.guest_left;
       if (data.guest_demo_left !== undefined) guestDemo = data.guest_demo_left;
       if (data.need_login) { say(target, data.message + " "); const a = document.createElement("a"); a.href = "register.html"; a.textContent = "Зареєструватися"; $(target).append(a); return; }
       if (status === 401) return say(target, data.message, "err", true);
       if (!ok) return say(target, data.message || "Не вдалося отримати відповідь. Спробуй ще раз.", "err");
-      if (mode === "quiz") { say(target, "Тест готовий, він нижче."); startQuiz(data.questions, t || material.name); }
-      else showAnswer(target, data.text, mode, t || material.name);
+      if (mode === "quiz") { say(target, "Тест готовий, він нижче."); startQuiz(data.questions, t || selNames()); }
+      else showAnswer(target, data.text, mode, t || selNames());
     } catch (e) { say(target, "Немає зв'язку із сервером. Перевір інтернет і спробуй ще раз.", "err"); }
     finally { aiButtons().forEach((b) => (b.disabled = false)); updateQuota(); }
   }
@@ -134,9 +134,9 @@
     if (btn.id === "askBtn") return run("ask");
     const mode = btn.dataset.mode; if (!mode) return;
     if (mode === "cards") {   // картки — на окремій сторінці
-      const t = topic() || $("subjects")?.value.trim() || material.name;
+      const t = topic() || $("subjects")?.value.trim() || selNames();
       if (!t) { say("aiResult", "Спочатку впиши тему або обери матеріал, за яким зробити картки.", "err"); $("question").focus(); return; }
-      sessionStorage.setItem("fcRequest", JSON.stringify({ topic: t, level: level(), material_id: material.id || 0 }));
+      sessionStorage.setItem("fcRequest", JSON.stringify({ topic: t, level: level(), material_ids: selIds() }));
       location.href = "flashcards.html"; return;
     }
     run(mode);
@@ -155,8 +155,11 @@
 
   /* ---------- Навчальні матеріали ---------- */
   const PDFJS = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/";
-  let material = { id: 0, name: "" };
-  try { material = JSON.parse(sessionStorage.getItem("material")) || material; } catch (e) {}
+  const MAX_SEL = 5;
+  let selected = [];   // обрані матеріали: [{ id, name }]
+  try { selected = (JSON.parse(sessionStorage.getItem("materials")) || []).filter((m) => m && +m.id); } catch (e) {}
+  const selIds = () => selected.map((m) => +m.id);
+  const selNames = () => selected.map((m) => m.name).join(", ");
   const matMsg = (t, err) => msgOf($("matMsg"), t, err);
 
   function loadPdfJs() {   // бібліотека PDF підвантажується лише тоді, коли вона потрібна
@@ -181,25 +184,39 @@
     return { text: text.replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim(), pages: pdf.numPages };
   }
 
-  function useMaterial(m) {
-    material = m ? { id: +m.id, name: m.name } : { id: 0, name: "" };
-    sessionStorage.setItem("material", JSON.stringify(material));
+  function showSelection() {   // підсвічуємо обрані матеріали і пишемо в помічнику, з чим працюємо
+    sessionStorage.setItem("materials", JSON.stringify(selected));
     const u = $("matUsing"); u.replaceChildren();
-    if (material.id) { const b = document.createElement("b"); b.textContent = material.name; u.append("Працюємо з матеріалом: ", b, ". Тему можна уточнити в полі вище або залишити порожньою."); }
-    else u.textContent = "Матеріал не обрано: AI відповідає за темою з поля вище.";
-    $("matList").querySelectorAll("li").forEach((li) => li.classList.toggle("active", +li.dataset.id === material.id));
+    if (selected.length) {
+      u.append(selected.length === 1 ? "Працюємо з матеріалом: " : `Працюємо з матеріалами (${selected.length}): `);
+      selected.forEach((m, i) => { if (i) u.append(", "); const b = document.createElement("b"); b.textContent = m.name; u.append(b); });
+      u.append(". Тему можна уточнити в полі вище або залишити порожньою.");
+    } else u.textContent = "Матеріал не обрано: AI відповідає за темою з поля вище.";
+    $("matList").querySelectorAll("li").forEach((li) => {
+      const on = selIds().includes(+li.dataset.id);
+      li.classList.toggle("active", on);
+      const cb = li.querySelector("input"); if (cb) cb.checked = on;
+    });
+  }
+  function toggleMaterial(m, on) {
+    selected = selected.filter((x) => +x.id !== +m.id);
+    if (on) {
+      if (selected.length >= MAX_SEL) { matMsg(`Можна обрати до ${MAX_SEL} матеріалів одночасно.`, true); showSelection(); return; }
+      selected.push({ id: +m.id, name: m.name });
+    }
+    matMsg(""); showSelection();
   }
 
   async function loadMaterials(logged) {
     const ul = $("matList"); ul.replaceChildren();
-    if (!logged) { useMaterial(null); return; }
+    if (!logged) { selected = []; showSelection(); return; }
     const { ok, data } = await call("mat_list");
     if (!ok) return matMsg(data.message || "Не вдалося завантажити список матеріалів", true);
-    const items = [{ id: 0, name: "Без матеріалу (лише тема)" }, ...data.materials];
-    items.forEach((m) => {
+    if (!data.materials.length) { const li = document.createElement("li"); li.className = "empty"; li.textContent = "Ще немає матеріалів. Завантаж перший файл вище."; ul.appendChild(li); }
+    data.materials.forEach((m) => {
       const li = document.createElement("li"); li.dataset.id = m.id;
       const lb = document.createElement("label"), r = document.createElement("input"), nm = document.createElement("strong");
-      r.type = "radio"; r.name = "material"; r.checked = +m.id === material.id; r.onchange = () => useMaterial(+m.id ? m : null);
+      r.type = "checkbox"; r.checked = selIds().includes(+m.id); r.onchange = () => toggleMaterial(m, r.checked);
       nm.textContent = m.name; lb.append(r, nm);
       if (+m.id) {
         const info = document.createElement("small");
@@ -212,46 +229,61 @@
         del.onclick = async () => {
           if (!confirm("Видалити матеріал «" + m.name + "»?")) return;
           await call("mat_delete", { material_id: m.id });
-          if (material.id === +m.id) useMaterial(null);
+          selected = selected.filter((x) => +x.id !== +m.id);
           loadMaterials(true);
         };
         li.appendChild(del);
       }
       ul.appendChild(li);
     });
-    if (material.id && !data.materials.some((m) => +m.id === material.id)) useMaterial(null); else useMaterial(material.id ? material : null);
+    selected = selected.filter((x) => data.materials.some((m) => +m.id === +x.id));   // прибираємо видалені
+    showSelection();
   }
 
-  // Зона перетягування файлу
-  const dz = $("dropzone"), showName = () => { const f = $("matFile").files[0]; $("dropName").textContent = f ? "Обрано: " + f.name : "або натисни, щоб обрати файл (до 20 МБ)"; dz.classList.toggle("has-file", !!f); };
-  $("matFile").addEventListener("change", showName);
+  // Завантаження файлів: можна перетягнути або обрати кілька, і докидати нові, поки йде завантаження — вони стають у чергу
+  const dz = $("dropzone"), queue = [];
+  let busy = false, doneCount = 0, totalCount = 0;
+  const idleText = "або натисни, щоб обрати файли (до 20 МБ кожен). Завантаження почнеться одразу, можна докидати ще.";
+  const setDz = (t, active) => { $("dropName").textContent = t; dz.classList.toggle("has-file", !!active); };
+  function addFiles(list) {
+    if (document.body.classList.contains("guest")) return;
+    const files = [...list];
+    const bad = files.filter((f) => !/\.(pdf|txt)$/i.test(f.name) || f.size > 20 * 1024 * 1024);
+    const good = files.filter((f) => !bad.includes(f));
+    if (bad.length) matMsg("Пропущено: " + bad.map((f) => f.name).join(", ") + " — підтримуються PDF і TXT до 20 МБ.", true);
+    if (!good.length) return;
+    queue.push(...good); totalCount += good.length;
+    if (!busy) processQueue();
+    else setDz(`Завантажую… у черзі ще ${queue.length}`, true);
+  }
+  async function processQueue() {
+    busy = true; const errors = [], added = [];
+    while (queue.length) {
+      const file = queue.shift(), name = file.name.replace(/\.(pdf|txt)$/i, ""), n = doneCount + 1;
+      setDz(`Файл ${n} з ${totalCount}: ${file.name}` + (queue.length ? ` · у черзі ще ${queue.length}` : ""), true);
+      try {
+        matMsg(`Читаю «${name}»…`);
+        const { text, pages } = await readFile(file);
+        if (text.length < 20) { errors.push(`«${name}»: немає тексту (схоже, це скан)`); continue; }
+        matMsg(`Зберігаю «${name}»…`);
+        const { ok, status, data } = await call("mat_save", { name, content: text.slice(0, 300000), pages });
+        if (status === 401) { errors.push("увійди в акаунт, щоб завантажувати матеріали"); queue.length = 0; break; }
+        if (!ok) { errors.push(`«${name}»: ${data.message || "не вдалося зберегти"}`); continue; }
+        added.push({ id: +data.material_id, name });
+      } catch (err) { errors.push(`«${name}»: ${err.message || "не вдалося прочитати файл"}`); }
+      finally { doneCount++; }
+    }
+    // щойно завантажені матеріали одразу позначаємо обраними (у межах ліміту)
+    added.forEach((m) => { if (selected.length < MAX_SEL && !selIds().includes(m.id)) selected.push(m); });
+    await loadMaterials(true);
+    if (errors.length) matMsg((added.length ? `Збережено: ${added.length}. ` : "") + "Не вдалося: " + errors.join("; ") + ".", true);
+    else matMsg(added.length === 1 ? "Матеріал збережено ✓" : `Збережено матеріалів: ${added.length} ✓`, "ok");
+    busy = false; doneCount = totalCount = 0; $("matFile").value = ""; setDz(idleText, false);
+  }
+  $("matFile").addEventListener("change", (e) => addFiles(e.target.files));
   ["dragenter", "dragover"].forEach((ev) => dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.add("over"); }));
   ["dragleave", "drop"].forEach((ev) => dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.remove("over"); }));
-  dz.addEventListener("drop", (e) => {
-    if (document.body.classList.contains("guest") || !e.dataTransfer.files.length) return;
-    const dt = new DataTransfer(); dt.items.add(e.dataTransfer.files[0]); $("matFile").files = dt.files; showName();
-  });
-
-  $("matUpload").addEventListener("click", async (e) => {
-    const btn = e.currentTarget, file = $("matFile").files[0];
-    if (!file) return matMsg("Спочатку обери файл PDF або TXT.", true);
-    if (!/\.(pdf|txt)$/i.test(file.name)) return matMsg("Підтримуються лише файли PDF і TXT.", true);
-    if (file.size > 20 * 1024 * 1024) return matMsg("Файл завеликий (максимум 20 МБ).", true);
-    btn.disabled = true; matMsg("Читаю файл…");
-    try {
-      const { text, pages } = await readFile(file);
-      if (text.length < 20) return matMsg("У файлі не знайдено тексту. Схоже, це скан: потрібен PDF із текстовим шаром.", true);
-      matMsg("Зберігаю…");
-      const { ok, status, data } = await call("mat_save", { name: file.name.replace(/\.(pdf|txt)$/i, ""), content: text.slice(0, 300000), pages });
-      if (status === 401) return matMsg("Увійди в акаунт, щоб завантажувати матеріали.", true);
-      if (!ok) return matMsg(data.message || "Не вдалося зберегти", true);
-      matMsg(text.length > 300000 ? "Збережено (файл дуже великий, тому взято перші 300 тис. символів)." : "Матеріал збережено ✓", "ok");
-      $("matFile").value = ""; showName();
-      material = { id: data.material_id, name: file.name.replace(/\.(pdf|txt)$/i, "") };
-      await loadMaterials(true);
-    } catch (err) { matMsg(err.message || "Не вдалося прочитати файл", true); }
-    finally { btn.disabled = false; }
-  });
+  dz.addEventListener("drop", (e) => { if (e.dataTransfer.files.length) addFiles(e.dataTransfer.files); });
 
   /* ---------- Тест і прогрес ---------- */
   let current = { qs: [], topic: "" };
@@ -317,7 +349,7 @@
   (async () => {
     const user = await initAuth();
     document.body.classList.toggle("guest", !user);
-    if (!user) { document.querySelectorAll("#matUpload, #matFile").forEach((b) => (b.disabled = true)); updateQuota(); }
+    if (!user) { $("matFile").disabled = true; updateQuota(); }
     loadMaterials(!!user);
     try { showRating((await call("rating_get")).data); } catch (e) {}   // фідбек можна залишити й без входу
     if (user) {

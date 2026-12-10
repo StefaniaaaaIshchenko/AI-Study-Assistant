@@ -118,7 +118,7 @@ paths:
       tags: [AI]
       summary: Пояснення, конспект, тест, план, підготовка до іспиту, запитання
       description: |
-        Звертається до OpenAI (gpt-4o-mini). Потрібна тема `topic` або матеріал `material_id`.
+        Звертається до OpenAI (gpt-4o-mini). Потрібна тема `topic` або хоча б один матеріал у `material_ids`.
         Для `mode = quiz` повертає `questions`, для інших режимів — `text`.
       security: [ { session: [] } ]
       requestBody:
@@ -135,7 +135,7 @@ paths:
                   example: explain
                 topic: { type: string, maxLength: 1500, example: Закон Ома }
                 level: { type: string, enum: [beginner, medium, advanced], default: medium }
-                material_id: { type: integer, description: 'id матеріалу як контекст (0 — без матеріалу)', example: 0 }
+                material_ids: { type: array, items: { type: integer }, maxItems: 5, description: 'id обраних матеріалів як контекст (до 5; порожній масив — без матеріалу)', example: [1, 2] }
       responses:
         '200':
           description: Відповідь AI
@@ -171,7 +171,7 @@ paths:
                 topic: { type: string, maxLength: 500, example: Клітина }
                 level: { type: string, enum: [beginner, medium, advanced], default: medium }
                 count: { type: integer, minimum: 4, maximum: 16, default: 10 }
-                material_id: { type: integer, example: 0 }
+                material_ids: { type: array, items: { type: integer }, maxItems: 5, example: [1] }
       responses:
         '200':
           description: Набір карток
