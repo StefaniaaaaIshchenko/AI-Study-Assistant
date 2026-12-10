@@ -145,10 +145,11 @@
       if (data.need_login) { say(target, data.message + " "); const a = document.createElement("a"); a.href = "register.html"; a.textContent = "Зареєструватися"; $(target).append(a); return; }
       if (status === 401) return say(target, data.message, "err", true);
       if (!ok) return say(target, data.message || "Не вдалося отримати відповідь. Спробуй ще раз.", "err");
+      if (mode === "quiz" ? !Array.isArray(data.questions) : typeof data.text !== "string") return say(target, "Сервер відповів незрозуміло. Онови сторінку й спробуй ще раз.", "err");
       if (data.history_id) loadHistory();   // відповідь уже збережена в «Мої теми»
       if (mode === "quiz") { say(target, `Тест готовий: ${data.questions.length} питань, він нижче.`); startQuiz(data.questions, t || selNames()); }
       else showAnswer(target, data.text, mode, t || selNames());
-    } catch (e) { say(target, "Немає зв'язку із сервером. Перевір інтернет і спробуй ще раз.", "err"); }
+    } catch (e) { console.error(e); say(target, e instanceof TypeError && /fetch|network|load/i.test(e.message) ? "Немає зв'язку із сервером. Перевір інтернет і спробуй ще раз." : "Щось пішло не так. Онови сторінку й спробуй ще раз.", "err"); }
     finally { aiButtons().forEach((b) => (b.disabled = false)); updateQuota(); }
   }
 
