@@ -54,6 +54,8 @@ main { padding: 8px 0 48px; text-align: center; }
 .art.is-anim::after { content: "анімація"; position: absolute; left: 16px; top: 16px; padding: 5px 10px; border-radius: 999px; background: var(--ink); color: #fff; font: 700 11px/1 system-ui, sans-serif; }
 .term { padding: 20px 26px 26px; }
 .term h3 { margin: 0; font: 600 26px/1.2 "Unbounded", sans-serif; letter-spacing: -.02em; overflow-wrap: anywhere; }
+.face .katex { font-size: 1.05em; }
+.face .math-block { margin: 8px 0; overflow-x: auto; }
 .term p { margin: 10px 0 0; color: var(--muted); font-size: 14px; }
 .flip-tip { position: absolute; right: 16px; top: 16px; padding: 6px 12px; border-radius: 999px; background: rgba(255,255,255,.85); color: var(--ink); font-size: 12px; font-weight: 700; }
 

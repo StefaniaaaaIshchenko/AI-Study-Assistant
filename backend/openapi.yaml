@@ -25,6 +25,7 @@ tags:
   - name: AI
   - name: Матеріали
   - name: Колекції
+  - name: Мої теми
   - name: Прогрес і оцінки
 
 paths:
@@ -245,6 +246,66 @@ paths:
       summary: Видалити матеріал
       security: [ { session: [] } ]
       requestBody: { $ref: '#/components/requestBodies/MaterialId' }
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /hist_list:
+    post:
+      tags: [Мої теми]
+      summary: Історія навчання (зберігається автоматично після кожної відповіді AI)
+      security: [ { session: [] } ]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                q: { type: string, description: 'пошук за назвою теми (необов’язково)', example: 'нормалізація' }
+      responses:
+        '200':
+          description: До 200 останніх записів, новіші спершу
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: integer }
+                        mode: { type: string, enum: [explain, summary, ask, quiz, plan, exam] }
+                        title: { type: string }
+                        level: { type: string, enum: [beginner, medium, advanced] }
+                        created_at: { type: string, example: '2026-12-10 15:30:00' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /hist_get:
+    post:
+      tags: [Мої теми]
+      summary: Відкрити запис історії (текст відповіді або питання тесту)
+      security: [ { session: [] } ]
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, required: [id], properties: { id: { type: integer, example: 1 } } }
+      responses:
+        '200': { description: 'item: id, mode, title, level, created_at і content (Markdown) або questions (для тесту)' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: Запис не знайдено }
+
+  /hist_delete:
+    post:
+      tags: [Мої теми]
+      summary: Видалити запис історії
+      security: [ { session: [] } ]
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, required: [id], properties: { id: { type: integer, example: 1 } } }
       responses:
         '200': { $ref: '#/components/responses/Ok' }
         '401': { $ref: '#/components/responses/Unauthorized' }

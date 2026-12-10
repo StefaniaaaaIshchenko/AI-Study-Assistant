@@ -93,3 +93,16 @@ CREATE TABLE IF NOT EXISTS guest_feedback (   -- нові відгуки гос�
   cnt      INT NOT NULL DEFAULT 0,
   PRIMARY KEY (ip_hash, day)
 ) ENGINE=InnoDB CHARACTER SET utf8mb4;
+
+-- Мої теми: історія відповідей AI (зберігається автоматично, до 200 останніх на користувача)
+CREATE TABLE IF NOT EXISTS study_history (
+  id          INT AUTO_INCREMENT PRIMARY KEY,
+  user_id     INT NOT NULL,
+  mode        VARCHAR(16) NOT NULL,              -- explain | summary | ask | quiz | plan | exam
+  title       VARCHAR(255) NOT NULL,             -- тема або назви матеріалів
+  level       VARCHAR(16) NOT NULL DEFAULT 'medium',
+  content     MEDIUMTEXT NOT NULL,               -- текст відповіді (Markdown) або JSON питань тесту
+  created_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX (user_id, id),
+  FOREIGN KEY (user_id) REFERENCES Users(id) ON DELETE CASCADE
+) ENGINE=InnoDB CHARACTER SET utf8mb4;

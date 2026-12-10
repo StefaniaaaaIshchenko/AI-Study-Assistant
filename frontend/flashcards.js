@@ -26,19 +26,20 @@
     const front = document.createElement("div"); front.className = "face";
     const art = document.createElement("div"); art.className = "art"; art.textContent = c.emoji || "💡";
     const term = document.createElement("div"); term.className = "term";
-    const h = document.createElement("h3"); h.textContent = c.front;
+    const mt = (el, s) => (window.MathText ? MathText.append(el, s) : el.append(s));   // формули LaTeX → читабельний запис
+    const h = document.createElement("h3"); mt(h, c.front);
     term.appendChild(h);
-    if (c.hint) { const p = document.createElement("p"); p.textContent = "Підказка: " + c.hint; term.appendChild(p); }
+    if (c.hint) { const p = document.createElement("p"); mt(p, "Підказка: " + c.hint); term.appendChild(p); }
     const tip = document.createElement("span"); tip.className = "flip-tip"; tip.textContent = "Перевернути";
     front.append(art, term, tip);
 
     const back = document.createElement("div"); back.className = "face back";
-    const ans = document.createElement("p"); ans.className = "answer"; ans.textContent = c.back;
+    const ans = document.createElement("p"); ans.className = "answer"; mt(ans, c.back);
     back.appendChild(ans);
     if (c.mnemonic) {
       const a = document.createElement("div"); a.className = "assoc";
       const b = document.createElement("b"); b.textContent = (c.emoji ? c.emoji + " " : "") + "Асоціація";
-      a.append(b, document.createTextNode(c.mnemonic)); back.appendChild(a);
+      a.append(b); mt(a, c.mnemonic); back.appendChild(a);
     }
     card.append(front, back); slot.appendChild(card);
     if (c.image_query || c.anim_query) loadImage(c, art);

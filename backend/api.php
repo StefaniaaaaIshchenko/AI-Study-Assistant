@@ -126,10 +126,23 @@ function material_context($conn, $uid, $in) {
         if ($m = $st->get_result()->fetch_assoc()) $mats[] = $m;
     }
     if (!$mats) out(404, ["success" => false, "message" => "Матеріал не знайдено"]);
+    $GLOBALS["mat_names"] = implode(", ", array_column($mats, "name"));   // для назви запису в історії
     $share = intdiv(MATERIAL_CHARS, count($mats));
     $txt = "\n\n--- Навчальні матеріали користувача (спирайся насамперед на них" . (count($mats) > 1 ? ", поєднуй інформацію з усіх" : "") . ") ---";
     foreach ($mats as $m) $txt .= "\n\n### Матеріал «" . $m["name"] . "»\n" . mb_substr($m["content"], 0, $share);
     return $txt;
+}
+
+// Історія навчання: кожна успішна відповідь AI користувача зберігається автоматично (до HISTORY_MAX останніх)
+const HISTORY_MAX = 200;
+function save_history($conn, $uid, $mode, $title, $level, $content) {
+    $title = mb_substr($title !== "" ? $title : "Без назви", 0, 255);
+    $st = $conn->prepare("INSERT INTO study_history (user_id, mode, title, level, content) VALUES (?,?,?,?,?)");
+    $st->bind_param("issss", $uid, $mode, $title, $level, $content); $st->execute();
+    $id = $st->insert_id;
+    $st = $conn->prepare("DELETE FROM study_history WHERE user_id = ? AND id NOT IN (SELECT id FROM (SELECT id FROM study_history WHERE user_id = ? ORDER BY id DESC LIMIT " . HISTORY_MAX . ") t)");
+    $st->bind_param("ii", $uid, $uid); $st->execute();
+    return $id;
 }
 
 // Довантажує відсутню колонку або розширює закоротку — щоб стара структура БД не ламала код
@@ -145,7 +158,7 @@ function ensure_column($conn, $table, $col, $def, $minLen = 0) {
 }
 
 // Таблиці створюються автоматично (один раз за сесію)
-if (($_SESSION["schema_v"] ?? 0) < 8) {
+if (($_SESSION["schema_v"] ?? 0) < 9) {
     foreach ([
         "CREATE TABLE IF NOT EXISTS Users (id INT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(100) NOT NULL, email VARCHAR(190) NOT NULL UNIQUE, password VARCHAR(255) NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP) CHARACTER SET utf8mb4",
         "CREATE TABLE IF NOT EXISTS collections (id INT AUTO_INCREMENT PRIMARY KEY, user_id INT NOT NULL, name VARCHAR(120) NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, INDEX (user_id)) CHARACTER SET utf8mb4",
@@ -154,6 +167,7 @@ if (($_SESSION["schema_v"] ?? 0) < 8) {
         "CREATE TABLE IF NOT EXISTS ratings (id INT AUTO_INCREMENT PRIMARY KEY, user_id INT NULL, is_guest TINYINT(1) NOT NULL DEFAULT 0, stars TINYINT NOT NULL, comment VARCHAR(500) NOT NULL DEFAULT '', created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, UNIQUE KEY uq_user (user_id)) CHARACTER SET utf8mb4",
         "CREATE TABLE IF NOT EXISTS study_materials (id INT AUTO_INCREMENT PRIMARY KEY, user_id INT NOT NULL, name VARCHAR(255) NOT NULL, content MEDIUMTEXT NOT NULL, pages INT NOT NULL DEFAULT 0, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, INDEX (user_id)) CHARACTER SET utf8mb4",
         "CREATE TABLE IF NOT EXISTS guest_usage (ip_hash CHAR(64) NOT NULL, day DATE NOT NULL, cnt INT NOT NULL DEFAULT 0, PRIMARY KEY (ip_hash, day)) CHARACTER SET utf8mb4",
+        "CREATE TABLE IF NOT EXISTS study_history (id INT AUTO_INCREMENT PRIMARY KEY, user_id INT NOT NULL, mode VARCHAR(16) NOT NULL, title VARCHAR(255) NOT NULL, level VARCHAR(16) NOT NULL DEFAULT 'medium', content MEDIUMTEXT NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, INDEX (user_id, id)) CHARACTER SET utf8mb4",
         "CREATE TABLE IF NOT EXISTS guest_feedback (ip_hash CHAR(64) NOT NULL, day DATE NOT NULL, cnt INT NOT NULL DEFAULT 0, PRIMARY KEY (ip_hash, day)) CHARACTER SET utf8mb4",
     ] as $sql) $conn->query($sql);
     // приведення старих версій таблиць до структури, яку використовує код
@@ -168,7 +182,7 @@ if (($_SESSION["schema_v"] ?? 0) < 8) {
         $conn->query("ALTER TABLE ratings MODIFY user_id INT NULL");
         $conn->query("ALTER TABLE ratings ADD COLUMN is_guest TINYINT(1) NOT NULL DEFAULT 0 AFTER user_id");
     }
-    $_SESSION["schema_v"] = 8;
+    $_SESSION["schema_v"] = 9;
 }
 
 $in = json_decode(file_get_contents("php://input"), true) ?: [];
@@ -217,12 +231,14 @@ case "ai": {   // explain | summary | quiz | plan | exam | ask
     $mode = $in["mode"] ?? "";
     $uid = ai_user($conn, $mode === "quiz" ? "demo" : "text", $mode);   // користувач або гість із безкоштовними запитами
     $topic = trim($in["topic"] ?? "");
+    $levelKey = in_array($in["level"] ?? "", ["beginner", "medium", "advanced"], true) ? $in["level"] : "medium";
     $level = ["beginner" => "початковий", "medium" => "середній", "advanced" => "просунутий"][$in["level"] ?? ""] ?? "середній";
     $mat = material_context($conn, $uid, $in);
     if (($topic === "" && $mat === "") || mb_strlen($topic) > 1500) out(400, ["success" => false, "message" => "Впиши тему або запитання чи обери матеріал"]);
+    $title = mb_substr($topic !== "" ? $topic : ($GLOBALS["mat_names"] ?? ""), 0, 255);   // назва запису в історії
     if ($topic === "") $topic = "Опрацюй увесь навчальний матеріал нижче";
     throttle();
-    $base = "Ти AI-репетитор для студентів. Відповідай українською, чітко й структуровано, без вступів. Форматуй відповідь у Markdown: короткі заголовки через ##, списки через «-» або нумерацію, ключові терміни **жирним**, код — у блоках ```. Без таблиць. Рівень складності: $level.";
+    $base = "Ти AI-репетитор для студентів. Відповідай українською, чітко й структуровано, без вступів. Форматуй відповідь у Markdown: короткі заголовки через ##, списки через «-» або нумерацію, ключові терміни **жирним**, код — у блоках ```. Без таблиць. Формули, рівняння, дроби, степені, індекси, корені й грецькі літери пиши ЛИШЕ в LaTeX: у рядку — \$...\$, важливу формулу — окремим рядком \$\$...\$\$ (напр. \$E = mc^2\$, \$\$x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}\$\$). Ніколи не пиши формули звичайним текстом через ^, _, sqrt() чи /. Після формули поясни, що означає кожна змінна. Рівень складності: $level.";
     $prompts = [
         "explain" => "$base Поясни тему простими словами з прикладами та аналогіями.",
         "summary" => "$base Зроби стислий конспект теми: ключові поняття, тези, формули (якщо є), короткий підсумок.",
@@ -245,11 +261,13 @@ case "ai": {   // explain | summary | quiz | plan | exam | ask
         $d = json_decode(openai($sys, "Тема: $topic$mat", true, 400 * $n + 600), true);
         $qs = array_values(array_filter($d["questions"] ?? [], fn($x) => !empty($x["q"]) && count($x["options"] ?? []) === 4 && isset($x["correct"]) && $x["correct"] >= 0 && $x["correct"] <= 3));
         if (!$qs) out(502, ["success" => false, "message" => "Не вдалося створити тест. Спробуй ще раз."]);
-        out(200, ["success" => true, "questions" => $qs] + ($uid ? [] : guest_count($conn, "demo")));
+        $hid = $uid ? save_history($conn, $uid, "quiz", $title, $levelKey, json_encode($qs, JSON_UNESCAPED_UNICODE)) : 0;
+        out(200, ["success" => true, "questions" => $qs, "history_id" => $hid] + ($uid ? [] : guest_count($conn, "demo")));
     }
     if (!isset($prompts[$mode])) out(400, ["success" => false, "message" => "Невідома дія"]);
     $text = trim(openai($prompts[$mode], $topic . $mat, false, 2000));
-    out(200, ["success" => true, "text" => $text] + ($uid ? [] : guest_count($conn, "text")));
+    $hid = $uid ? save_history($conn, $uid, $mode, $title, $levelKey, $text) : 0;
+    out(200, ["success" => true, "text" => $text, "history_id" => $hid] + ($uid ? [] : guest_count($conn, "text")));
 }
 
 case "flashcards": {
@@ -271,6 +289,7 @@ case "flashcards": {
 - image_query — ТОЧНА англійська назва статті Вікіпедії, ілюстрація якої допоможе зрозуміти картку: орган, структура, предмет, тварина, рослина, явище, процес, прилад, місце, історична особа, графік чи схема (напр. "Mitochondrion", "Hippocampus", "Photosynthesis", "Ohm's law", "Normal distribution"). Заповнюй майже завжди; для абстрактного поняття бери найближчий наочний предмет чи схему. Порожній рядок — лише якщо жодна картинка не допоможе.
 - anim_query — якщо поняття є процесом, рухом чи змінами в часі (серцебиття, мітоз, потенціал дії, хвиля, сортування, орбіта, механізм), дай англійський пошуковий запит для анімованої GIF-схеми на Wikimedia Commons, 2-4 слова (напр. "action potential propagation", "mitosis", "bubble sort"). Інакше порожній рядок.
 - hint — коротка підказка без розкриття відповіді.
+- Формули, рівняння, степені, індекси, дроби й грецькі літери пиши ЛИШЕ в LaTeX між \$...\$ (напр. "\$F = ma\$", "\$\\frac{a}{b}\$"); у JSON екрануй зворотну скісну риску (\\\\).
 TXT;
     $d = json_decode(openai($sys, "Тема: $topic\nРівень: $level\nКількість карток: $count$mat", true, 4000), true);
     if (!$d || empty($d["cards"]) || !is_array($d["cards"])) out(502, ["success" => false, "message" => "Не вдалося розібрати відповідь AI. Спробуй ще раз."]);
@@ -357,6 +376,29 @@ case "mat_save": {   // текст витягується з PDF у браузе
     $st = $conn->prepare("INSERT INTO study_materials (user_id, name, content, pages) VALUES (?,?,?,?)");
     $st->bind_param("issi", $uid, $name, $content, $pages); $st->execute();
     out(201, ["success" => true, "material_id" => $st->insert_id]);
+}
+
+case "hist_list": {   // історія навчання: останні записи (з пошуком за назвою)
+    $uid = login_required();
+    $q = "%" . addcslashes(mb_substr(trim($in["q"] ?? ""), 0, 100), "%_\\") . "%";
+    $st = $conn->prepare("SELECT id, mode, title, level, created_at FROM study_history WHERE user_id = ? AND title LIKE ? ORDER BY id DESC LIMIT " . HISTORY_MAX);
+    $st->bind_param("is", $uid, $q); $st->execute();
+    out(200, ["success" => true, "items" => $st->get_result()->fetch_all(MYSQLI_ASSOC)]);
+}
+case "hist_get": {
+    $uid = login_required(); $hid = (int)($in["id"] ?? 0);
+    $st = $conn->prepare("SELECT id, mode, title, level, content, created_at FROM study_history WHERE id = ? AND user_id = ?");
+    $st->bind_param("ii", $hid, $uid); $st->execute();
+    $h = $st->get_result()->fetch_assoc();
+    if (!$h) out(404, ["success" => false, "message" => "Запис не знайдено"]);
+    if ($h["mode"] === "quiz") { $h["questions"] = json_decode($h["content"], true); unset($h["content"]); }
+    out(200, ["success" => true, "item" => $h]);
+}
+case "hist_delete": {
+    $uid = login_required(); $hid = (int)($in["id"] ?? 0);
+    $st = $conn->prepare("DELETE FROM study_history WHERE id = ? AND user_id = ?");
+    $st->bind_param("ii", $hid, $uid); $st->execute();
+    out(200, ["success" => true]);
 }
 
 case "mat_delete": {

@@ -65,20 +65,31 @@
     if (login) { const a = document.createElement("a"); a.href = "login.html"; a.textContent = " Увійти"; el.appendChild(a); }
   }
 
-  // Безпечний рендер Markdown: лише заголовки, списки, **жирний**, `код` і блоки коду; без innerHTML
+  // Безпечний рендер Markdown: лише заголовки, списки, **жирний**, `код`, блоки коду і формули LaTeX; без innerHTML
+  const mathText = (parent, str) => (window.MathText ? MathText.append(parent, str) : parent.append(str));
   function inline(parent, str) {
     const re = /(\*\*[^*]+\*\*|`[^`]+`)/g; let last = 0, m;
     while ((m = re.exec(str))) {
-      if (m.index > last) parent.append(str.slice(last, m.index));
+      if (m.index > last) mathText(parent, str.slice(last, m.index));
       const bold = m[0].startsWith("**"), n = document.createElement(bold ? "strong" : "code");
-      n.textContent = bold ? m[0].slice(2, -2) : m[0].slice(1, -1); parent.append(n); last = re.lastIndex;
+      if (bold) mathText(n, m[0].slice(2, -2)); else n.textContent = m[0].slice(1, -1);
+      parent.append(n); last = re.lastIndex;
     }
-    if (last < str.length) parent.append(str.slice(last));
+    if (last < str.length) mathText(parent, str.slice(last));
   }
   function renderMd(text) {
     const root = document.createElement("div"); root.className = "md";
-    let list = null, type = "", inCode = false, code = [];
+    let list = null, type = "", inCode = false, code = [], inMath = false, tex = [];
     for (const raw of text.replace(/\r/g, "").split("\n")) {
+      const tl = raw.trim();
+      if (inMath) {   // кінець багаторядкової формули $$ … $$
+        if (/(\$\$|\\\])$/.test(tl)) { tex.push(tl.replace(/(\$\$|\\\])$/, "")); root.append(window.MathText ? MathText.block(tex.join("\n")) : tex.join("\n")); tex = []; inMath = false; }
+        else tex.push(raw);
+        continue;
+      }
+      if (!inCode && /^(\$\$|\\\[)/.test(tl) && !/^(\$\$[\s\S]+\$\$|\\\[[\s\S]+\\\])$/.test(tl)) {   // початок багаторядкової формули
+        list = null; inMath = true; tex = [tl.replace(/^(\$\$|\\\[)/, "")]; continue;
+      }
       if (raw.trim().startsWith("```")) {
         if (inCode) { const pre = document.createElement("pre"); pre.textContent = code.join("\n"); root.append(pre); code = []; inCode = false; }
         else { list = null; inCode = true; }
@@ -104,9 +115,10 @@
     const st = w.document.createElement("style");
     st.textContent = "body{font:16px/1.6 Georgia,serif;max-width:720px;margin:40px auto;padding:0 20px;color:#111}h1{font-size:24px}h3,h4{margin:1.2em 0 .4em}pre,code{background:#f2f2f2;font-family:Menlo,monospace}pre{padding:12px;white-space:pre-wrap}";
     w.document.head.append(st);
+    if (window.MathText) { const k = w.document.createElement("link"); k.rel = "stylesheet"; k.href = MathText.css; w.document.head.append(k); }   // стилі формул
     const h = w.document.createElement("h1"); h.textContent = title;
     w.document.body.append(h, w.document.importNode(node, true));
-    w.focus(); w.print();
+    w.focus(); setTimeout(() => w.print(), 400);   // даємо підвантажитися стилям формул
   }
   function showAnswer(id, text, mode, t) {
     const el = $(id); el.className = "ai-out"; el.replaceChildren();
@@ -133,6 +145,7 @@
       if (data.need_login) { say(target, data.message + " "); const a = document.createElement("a"); a.href = "register.html"; a.textContent = "Зареєструватися"; $(target).append(a); return; }
       if (status === 401) return say(target, data.message, "err", true);
       if (!ok) return say(target, data.message || "Не вдалося отримати відповідь. Спробуй ще раз.", "err");
+      if (data.history_id) loadHistory();   // відповідь уже збережена в «Мої теми»
       if (mode === "quiz") { say(target, `Тест готовий: ${data.questions.length} питань, він нижче.`); startQuiz(data.questions, t || selNames()); }
       else showAnswer(target, data.text, mode, t || selNames());
     } catch (e) { say(target, "Немає зв'язку із сервером. Перевір інтернет і спробуй ще раз.", "err"); }
@@ -295,6 +308,53 @@
   ["dragleave", "drop"].forEach((ev) => dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.remove("over"); }));
   dz.addEventListener("drop", (e) => { if (e.dataTransfer.files.length) addFiles(e.dataTransfer.files); });
 
+  /* ---------- Мої теми (історія) ---------- */
+  const MODE_NAMES = { explain: "Пояснення", summary: "Конспект", ask: "Відповідь", quiz: "Тест", plan: "План", exam: "Іспит" };
+  const LEVEL_NAMES = { beginner: "початковий", medium: "середній", advanced: "просунутий" };
+  let histItems = [], histShown = 10, histTimer = 0;
+  const fmtDate = (s) => { const d = new Date(String(s).replace(" ", "T")); return isNaN(d) ? "" : d.toLocaleDateString("uk-UA", { day: "numeric", month: "short" }) + ", " + d.toLocaleTimeString("uk-UA", { hour: "2-digit", minute: "2-digit" }); };
+  async function loadHistory() {
+    if (isGuest()) return;
+    const { ok, data } = await call("hist_list", { q: $("histSearch").value });
+    if (!ok) return;
+    histItems = data.items; renderHistory();
+  }
+  function renderHistory() {
+    const ul = $("histList"); ul.replaceChildren();
+    if (!histItems.length) {
+      const li = document.createElement("li"); li.className = "empty";
+      li.textContent = $("histSearch").value ? "Нічого не знайдено." : "Поки порожньо. Попроси AI щось пояснити — і тема з'явиться тут.";
+      ul.appendChild(li);
+    }
+    histItems.slice(0, histShown).forEach((h) => {
+      const li = document.createElement("li");
+      const open = document.createElement("button"); open.type = "button"; open.className = "hist-open";
+      const tag = document.createElement("span"); tag.className = "hist-tag"; tag.textContent = MODE_NAMES[h.mode] || h.mode;
+      const nm = document.createElement("strong"); nm.textContent = h.title;
+      const meta = document.createElement("small"); meta.textContent = fmtDate(h.created_at) + " · " + (LEVEL_NAMES[h.level] || "");
+      open.append(tag, nm, meta); open.onclick = () => openHistory(h.id);
+      const del = document.createElement("button"); del.type = "button"; del.className = "ghost hist-del"; del.textContent = "Видалити";
+      del.setAttribute("aria-label", "Видалити «" + h.title + "»");
+      del.onclick = async () => {
+        if (!confirm("Видалити «" + h.title + "» з моїх тем?")) return;
+        await call("hist_delete", { id: h.id }); histItems = histItems.filter((x) => x.id !== h.id); renderHistory();
+      };
+      li.append(open, del); ul.appendChild(li);
+    });
+    $("histMore").hidden = histItems.length <= histShown;
+  }
+  async function openHistory(id) {
+    const { ok, data } = await call("hist_get", { id });
+    if (!ok) return alert(data.message || "Не вдалося відкрити");
+    const h = data.item;
+    if (h.mode === "quiz") { startQuiz(h.questions, h.title); return; }
+    const target = TARGET[h.mode] || "aiResult";
+    showAnswer(target, h.content, h.mode, h.title);
+    $(target).scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+  $("histMore").onclick = () => { histShown += 10; renderHistory(); };
+  $("histSearch").addEventListener("input", () => { clearTimeout(histTimer); histTimer = setTimeout(() => { histShown = 10; loadHistory(); }, 300); });
+
   /* ---------- Тест і прогрес ---------- */
   let current = { qs: [], topic: "" };
   function startQuiz(qs, t) {
@@ -302,10 +362,10 @@
     const box = $("quiz"); box.replaceChildren(); $("result-section").hidden = true;
     qs.forEach((q, i) => {
       const f = document.createElement("fieldset"); f.className = "q";
-      const lg = document.createElement("legend"); lg.textContent = (i + 1) + ". " + q.q; f.appendChild(lg);
+      const lg = document.createElement("legend"); mathText(lg, (i + 1) + ". " + q.q); f.appendChild(lg);
       q.options.forEach((o, j) => {
         const l = document.createElement("label"), r = document.createElement("input");
-        r.type = "radio"; r.name = "q" + i; r.value = j; l.append(r, document.createTextNode(" " + o)); f.appendChild(l);
+        r.type = "radio"; r.name = "q" + i; r.value = j; l.append(r, " "); mathText(l, o); f.appendChild(l);
       });
       box.appendChild(f);
     });
@@ -325,7 +385,7 @@
       const ok = sel && +sel.value === q.correct; if (ok) correct++;
       const fb = document.createElement("p"); fb.className = "fb";
       fb.className = "fb " + (ok ? "ok" : "bad");
-      fb.textContent = (ok ? "Правильно. " : "Неправильно. Правильна відповідь: " + q.options[q.correct] + ". ") + (q.explanation || ""); fs.appendChild(fb);
+      mathText(fb, (ok ? "Правильно. " : "Неправильно. Правильна відповідь: " + q.options[q.correct] + ". ") + (q.explanation || "")); fs.appendChild(fb);
       fs.querySelectorAll("label").forEach((l, j) => { if (j === q.correct) l.classList.add("right"); else if (sel && +sel.value === j) l.classList.add("wrong"); });
     });
     const total = current.qs.length;
@@ -364,6 +424,7 @@
     updateLevelHint();
     if (!user) $("quizCount").disabled = true;   // гостю — пробний тест на 5 питань
     try { showRating((await call("rating_get")).data); } catch (e) {}   // фідбек можна залишити й без входу
+    if (user) loadHistory(); else $("histSearch").disabled = true;
     if (user) {
       $("progressHint").textContent = "Пройди перший тест, і тут з'явиться результат."; 
       const { ok, data } = await call("progress_get");

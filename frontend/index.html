@@ -7,8 +7,9 @@
 
     <title>AI Study Assistant</title>
 
-    <link rel="stylesheet" href="style.css?v=17">
-        <script src="App.js?v=18" defer></script>
+    <link rel="stylesheet" href="style.css?v=19">
+        <script src="math.js?v=1" defer></script>
+        <script src="App.js?v=20" defer></script>
         <script src="intro.js?v=7" defer></script>
 </head>
 
@@ -45,6 +46,7 @@
             <a href="#materials">Матеріали</a>
             <a href="#helper">AI-помічник</a>
             <a href="#plan">План навчання</a>
+            <a href="#history">Мої теми</a>
         </nav>
 
         <div class="auth" id="authBox">
@@ -196,6 +198,18 @@
             </div>
             <p class="hint" id="progressHint">Тут з'являться твої результати тестів. <a href="register.html">Зареєструйся</a>, щоб відстежувати прогрес.</p>
         </section>
+        <!-- Мої теми: історія відповідей AI, зберігається автоматично -->
+        <section class="s-history" id="history">
+            <h2>Мої теми</h2>
+            <p class="hint">Усі пояснення, конспекти, відповіді, тести й плани зберігаються тут автоматично — можна повернутися до них будь-коли.</p>
+            <p class="locked guest-only">Доступно після входу. <a href="register.html">Зареєструйся</a>, і вивчене не загубиться.</p>
+            <div class="hist-tools user-only">
+                <input type="search" id="histSearch" placeholder="Пошук за темою" aria-label="Пошук у моїх темах">
+            </div>
+            <ul id="histList" class="hist-list"></ul>
+            <button type="button" class="ghost" id="histMore" hidden>Показати ще</button>
+        </section>
+
         <!-- Фідбек -->
         <section class="s-rating">
             <h2>Залиш фідбек</h2>

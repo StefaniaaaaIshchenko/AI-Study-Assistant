@@ -166,7 +166,7 @@ p { margin: 6px 0; }
 label { display: block; margin-bottom: 10px; color: var(--muted); font-weight: 600; }
 
 /* ---------- Поля ---------- */
-input[type="text"], textarea, select {
+input[type="text"], input[type="search"], textarea, select {
   width: 100%;
   padding: 14px 18px;
   margin-bottom: 12px;
@@ -328,6 +328,26 @@ input[type="file"]::file-selector-button {
 .mat-list button { padding: 8px 14px; font-size: 13px; }
 .mat-using { grid-column: 1 / -1; margin: 0; }
 .mat-using b { color: var(--amber); }
+
+/* ---------- Формули (KaTeX) ---------- */
+.math-block { margin: 12px 0; padding: 10px 14px; overflow-x: auto; border-radius: 12px; background: var(--field); }
+.katex { font-size: 1.12em; }
+.ai-out .katex-display { margin: 0; }
+
+/* ---------- Мої теми ---------- */
+.s-history .hint { margin-top: -8px; }
+body.guest .user-only { display: none; }
+.hist-tools input { max-width: 360px; margin: 0 0 12px; }
+.hist-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.hist-list li { display: flex; align-items: center; gap: 10px; padding: 6px 8px 6px 6px; border: 1px solid var(--line); border-radius: 16px; background: var(--field); }
+.hist-list li.empty { padding: 14px 16px; color: var(--muted); font-size: 14px; border-style: dashed; }
+.hist-open { flex: 1; min-width: 0; display: grid; grid-template-columns: auto 1fr; column-gap: 12px; row-gap: 2px; align-items: center; padding: 8px 10px; text-align: left; color: var(--text); background: none; border-radius: 12px; }
+.hist-open:hover, .hist-open:focus-visible { background: #1c1a28; }
+.hist-open strong { overflow-wrap: break-word; font-weight: 700; }
+.hist-open small { grid-column: 2; color: var(--muted); font-size: 13px; font-weight: 500; }
+.hist-tag { grid-row: span 2; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; color: #1f1600; background: var(--amber); }
+.hist-del { padding: 8px 14px; font-size: 13px; }
+#histMore { margin-top: 12px; }
 
 /* ---------- Фідбек ---------- */
 .s-rating { padding: 24px 28px; }
