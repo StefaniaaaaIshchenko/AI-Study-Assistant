@@ -49,7 +49,9 @@ main { padding: 8px 0 48px; text-align: center; }
 .face.back { transform: rotateY(180deg); padding: 28px 26px; overflow-y: auto; }
 
 .art { flex: 1 1 55%; display: grid; place-items: center; font-size: 84px; background: #efeaff center/cover; }
-.art.has-img { font-size: 0; }
+.art.has-img { font-size: 0; background-color: #fff; background-size: contain; background-repeat: no-repeat; background-origin: content-box; padding: 18px 18px 0; }   /* схему видно повністю, без обрізання */
+.art.is-anim { position: relative; }
+.art.is-anim::after { content: "анімація"; position: absolute; left: 16px; top: 16px; padding: 5px 10px; border-radius: 999px; background: var(--ink); color: #fff; font: 700 11px/1 system-ui, sans-serif; }
 .term { padding: 20px 26px 26px; }
 .term h3 { margin: 0; font: 600 26px/1.2 "Unbounded", sans-serif; letter-spacing: -.02em; overflow-wrap: anywhere; }
 .term p { margin: 10px 0 0; color: var(--muted); font-size: 14px; }

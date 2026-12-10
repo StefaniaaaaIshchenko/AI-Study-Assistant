@@ -134,7 +134,7 @@ function ensure_column($conn, $table, $col, $def, $minLen = 0) {
 }
 
 // Таблиці створюються автоматично (один раз за сесію)
-if (($_SESSION["schema_v"] ?? 0) < 7) {
+if (($_SESSION["schema_v"] ?? 0) < 8) {
     foreach ([
         "CREATE TABLE IF NOT EXISTS Users (id INT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(100) NOT NULL, email VARCHAR(190) NOT NULL UNIQUE, password VARCHAR(255) NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP) CHARACTER SET utf8mb4",
         "CREATE TABLE IF NOT EXISTS collections (id INT AUTO_INCREMENT PRIMARY KEY, user_id INT NOT NULL, name VARCHAR(120) NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, INDEX (user_id)) CHARACTER SET utf8mb4",
@@ -152,11 +152,12 @@ if (($_SESSION["schema_v"] ?? 0) < 7) {
     ensure_column($conn, "flashcards", "emoji", "VARCHAR(32) NULL", 32);
     ensure_column($conn, "flashcards", "mnemonic", "TEXT NULL");
     ensure_column($conn, "flashcards", "image_query", "VARCHAR(120) NULL");
+    ensure_column($conn, "flashcards", "anim_query", "VARCHAR(120) NULL");   // пошук анімованої GIF-схеми процесу
     if (!col_info($conn, "ratings", "is_guest")) {   // фідбек від гостей: user_id = NULL, is_guest = 1
         $conn->query("ALTER TABLE ratings MODIFY user_id INT NULL");
         $conn->query("ALTER TABLE ratings ADD COLUMN is_guest TINYINT(1) NOT NULL DEFAULT 0 AFTER user_id");
     }
-    $_SESSION["schema_v"] = 7;
+    $_SESSION["schema_v"] = 8;
 }
 
 $in = json_decode(file_get_contents("php://input"), true) ?: [];
@@ -240,13 +241,14 @@ case "flashcards": {
     throttle();
     $sys = <<<TXT
 Ти створюєш навчальні флеш-картки. Відповідай ЛИШЕ валідним JSON-об'єктом.
-Формат: {"title":"коротка назва набору","cards":[{"front":"...","back":"...","hint":"...","emoji":"1-3 емодзі","mnemonic":"...","image_query":"..."}]}
+Формат: {"title":"коротка назва набору","cards":[{"front":"...","back":"...","hint":"...","emoji":"1-3 емодзі","mnemonic":"...","image_query":"...","anim_query":"..."}]}
 Правила:
 - Підбери тип карток під тему: визначення/терміни; слова іноземної мови (front — слово, back — переклад українською + приклад речення); формули (front — назва, back — формула та пояснення змінних); тези/дати/факти.
 - Пиши українською, крім слів іноземної мови.
 - mnemonic — яскрава, смішна або візуальна асоціація для запам'ятовування (1-2 речення).
 - emoji — сцена-асоціація з емодзі.
-- image_query — англійська назва конкретного реального предмета/поняття для фото у Вікіпедії (напр. "Mitochondrion"); порожній рядок, якщо картинка не допоможе (формули, абстракції).
+- image_query — ТОЧНА англійська назва статті Вікіпедії, ілюстрація якої допоможе зрозуміти картку: орган, структура, предмет, тварина, рослина, явище, процес, прилад, місце, історична особа, графік чи схема (напр. "Mitochondrion", "Hippocampus", "Photosynthesis", "Ohm's law", "Normal distribution"). Заповнюй майже завжди; для абстрактного поняття бери найближчий наочний предмет чи схему. Порожній рядок — лише якщо жодна картинка не допоможе.
+- anim_query — якщо поняття є процесом, рухом чи змінами в часі (серцебиття, мітоз, потенціал дії, хвиля, сортування, орбіта, механізм), дай англійський пошуковий запит для анімованої GIF-схеми на Wikimedia Commons, 2-4 слова (напр. "action potential propagation", "mitosis", "bubble sort"). Інакше порожній рядок.
 - hint — коротка підказка без розкриття відповіді.
 TXT;
     $d = json_decode(openai($sys, "Тема: $topic\nРівень: $level\nКількість карток: $count$mat", true, 4000), true);
@@ -255,7 +257,7 @@ TXT;
     foreach ($d["cards"] as $c) {
         if (empty($c["front"]) || empty($c["back"])) continue;
         $cards[] = ["front" => (string)$c["front"], "back" => (string)$c["back"], "hint" => (string)($c["hint"] ?? ""),
-            "emoji" => (string)($c["emoji"] ?? ""), "mnemonic" => (string)($c["mnemonic"] ?? ""), "image_query" => (string)($c["image_query"] ?? "")];
+            "emoji" => (string)($c["emoji"] ?? ""), "mnemonic" => (string)($c["mnemonic"] ?? ""), "image_query" => (string)($c["image_query"] ?? ""), "anim_query" => (string)($c["anim_query"] ?? "")];
     }
     out(200, ["success" => true, "title" => (string)($d["title"] ?? $topic), "cards" => $cards] + ($uid ? [] : guest_count($conn, "demo")));
 }
@@ -273,7 +275,7 @@ case "col_get": {
     $st->bind_param("ii", $cid, $uid); $st->execute();
     $col = $st->get_result()->fetch_assoc();
     if (!$col) out(404, ["success" => false, "message" => "Колекцію не знайдено"]);
-    $st = $conn->prepare("SELECT front, back, hint, emoji, mnemonic, image_query FROM flashcards WHERE collection_id = ? ORDER BY id");
+    $st = $conn->prepare("SELECT front, back, hint, emoji, mnemonic, image_query, anim_query FROM flashcards WHERE collection_id = ? ORDER BY id");
     $st->bind_param("i", $cid); $st->execute();
     out(200, ["success" => true, "title" => $col["name"], "cards" => $st->get_result()->fetch_all(MYSQLI_ASSOC)]);
 }
@@ -298,12 +300,12 @@ case "col_save": {
         $st->bind_param("ii", $cid, $uid); $st->execute();
         if (!$st->get_result()->fetch_assoc()) out(404, ["success" => false, "message" => "Колекцію не знайдено"]);
     }
-    $st = $conn->prepare("INSERT INTO flashcards (collection_id, topic, front, back, hint, emoji, mnemonic, image_query) VALUES (?,?,?,?,?,?,?,?)");
+    $st = $conn->prepare("INSERT INTO flashcards (collection_id, topic, front, back, hint, emoji, mnemonic, image_query, anim_query) VALUES (?,?,?,?,?,?,?,?,?)");
     foreach ($cards as $c) {
         $f = (string)($c["front"] ?? ""); $b = (string)($c["back"] ?? ""); $h = (string)($c["hint"] ?? "");
-        $e = mb_substr((string)($c["emoji"] ?? ""), 0, 32); $m = (string)($c["mnemonic"] ?? ""); $q = mb_substr((string)($c["image_query"] ?? ""), 0, 120);
+        $e = mb_substr((string)($c["emoji"] ?? ""), 0, 32); $m = (string)($c["mnemonic"] ?? ""); $q = mb_substr((string)($c["image_query"] ?? ""), 0, 120); $aq = mb_substr((string)($c["anim_query"] ?? ""), 0, 120);
         if ($f === "" || $b === "") continue;
-        $st->bind_param("isssssss", $cid, $topic, $f, $b, $h, $e, $m, $q); $st->execute();
+        $st->bind_param("issssssss", $cid, $topic, $f, $b, $h, $e, $m, $q, $aq); $st->execute();
     }
     out(200, ["success" => true, "collection_id" => $cid]);
 }

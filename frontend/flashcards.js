@@ -41,18 +41,50 @@
       a.append(b, document.createTextNode(c.mnemonic)); back.appendChild(a);
     }
     card.append(front, back); slot.appendChild(card);
-    if (c.image_query) loadImage(c.image_query, art);
+    if (c.image_query || c.anim_query) loadImage(c, art);
     return slot;
   }
 
-  async function loadImage(q, art) {
+  // Картинка для картки: спершу анімована GIF-схема з Wikimedia Commons (для процесів),
+  // потім ілюстрація статті Вікіпедії, потім пошук у Вікіпедії. Якщо нічого немає — лишається емодзі.
+  const IMG_CACHE = "fcImgCache";
+  const cache = (() => { try { return JSON.parse(sessionStorage.getItem(IMG_CACHE)) || {}; } catch (e) { return {}; } })();
+  const remember = (k, v) => { cache[k] = v; try { sessionStorage.setItem(IMG_CACHE, JSON.stringify(cache)); } catch (e) {} };
+  const getJson = async (u) => { const r = await fetch(u); return r.ok ? r.json() : null; };
+  const words = (s) => s.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 3);
+  const relevant = (title, q) => { const t = title.toLowerCase(); return words(q).some((w) => t.includes(w)); };
+
+  async function findGif(q) {
+    const d = await getJson("https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrnamespace=6&gsrlimit=5"
+      + "&prop=imageinfo&iiprop=url|mime&iiurlwidth=480&gsrsearch=" + encodeURIComponent(q + " filemime:image/gif"));
+    const pages = Object.values(d?.query?.pages || {}).sort((a, b) => a.index - b.index);
+    const p = pages.find((x) => x.imageinfo?.[0]?.mime === "image/gif" && relevant(x.title, q));
+    return p ? p.imageinfo[0].thumburl || p.imageinfo[0].url : "";
+  }
+  async function findPicture(q) {
+    const api = "https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*&prop=pageimages&piprop=thumbnail&pithumbsize=640";
+    const exact = await getJson(api + "&redirects=1&titles=" + encodeURIComponent(q));   // точна стаття
+    const hit = Object.values(exact?.query?.pages || {}).find((x) => x.thumbnail?.source);
+    if (hit) return hit.thumbnail.source;
+    const d = await getJson(api + "&generator=search&gsrlimit=3&gsrsearch=" + encodeURIComponent(q));   // запасний пошук
+    const pages = Object.values(d?.query?.pages || {}).sort((a, b) => a.index - b.index);
+    const p = pages.find((x) => x.thumbnail?.source && relevant(x.title, q));
+    return p ? p.thumbnail.source : "";
+  }
+  async function loadImage(c, art) {
+    const key = (c.anim_query || "") + "|" + (c.image_query || "");
     try {
-      const r = await fetch("https://en.wikipedia.org/api/rest_v1/page/summary/" + encodeURIComponent(q));
-      if (!r.ok) return;
-      const src = (await r.json()).thumbnail?.source;
+      let src = cache[key];
+      if (src === undefined) {
+        src = (c.anim_query && await findGif(c.anim_query)) || (c.image_query && await findPicture(c.image_query)) || "";
+        remember(key, src);
+      }
       if (!src) return;
       const img = new Image();
-      img.onload = () => { art.style.backgroundImage = `url("${src}")`; art.classList.add("has-img"); art.textContent = ""; };
+      img.onload = () => {
+        art.style.backgroundImage = `url("${src}")`; art.classList.add("has-img"); art.textContent = "";
+        if (/\.gif/i.test(src)) art.classList.add("is-anim");
+      };
       img.src = src;
     } catch (e) { /* лишаємо емодзі */ }
   }
