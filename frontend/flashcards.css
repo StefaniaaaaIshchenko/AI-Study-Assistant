@@ -1,7 +1,7 @@
 @import url("https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&family=Unbounded:wght@500;600&display=swap");
 
 :root {
-  --violet: #7a4dff; --magenta: #d63fa6; --orange: #ff7a2f;
+  --violet: #7a4dff; --magenta: #d63fa6; --orange: #fbbf24;
   --ink: #1d1838; --muted: #6f6a8c; --bg: #121119; --paper: #fbfaff;
   --grad: var(--violet);
 }

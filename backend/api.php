@@ -11,6 +11,51 @@ function login_required() {
     if (empty($_SESSION["user_id"])) out(401, ["success" => false, "message" => "Увійди в акаунт, щоб користуватися цією функцією"]);
     return (int)$_SESSION["user_id"];
 }
+// ---------- Гостьовий режим: спробувати AI без входу ----------
+// Гість має 3 запити (пояснення, конспект, питання) + 1 пробну генерацію тесту або карток за сесію.
+// Ліміт рахує сервер у сесії; додатково — запобіжник за IP (у БД лише хеш IP) і загальний денний ліміт на всіх гостей.
+const GUEST_FREE = 3;           // текстових запитів на сесію
+const GUEST_DEMO = 1;           // пробна генерація тесту або флеш-карток
+const GUEST_MODES = ["explain", "summary", "ask"];
+const GUEST_IP_DAY = 12;        // запобіжник: максимум запитів з однієї IP за добу (на випадок очищення cookies)
+const GUEST_FEEDBACK_IP_DAY = 3; // нових відгуків від гостей з однієї IP за добу (захист таблиці ratings)
+const GUEST_DAY_TOTAL = 150;    // на всіх гостей за добу (захист безкоштовного ліміту Gemini)
+const GUEST_LIMIT_MSG = "Сподобалось? Зареєструйся, щоб продовжити — це безкоштовно.";
+function guest_ip_hash() { return hash("sha256", ($_SERVER["REMOTE_ADDR"] ?? "") . "|ai-study-assistant"); }
+function guest_status() {
+    return ["guest_left" => max(0, GUEST_FREE - (int)($_SESSION["guest_ai"] ?? 0)),
+            "guest_demo_left" => max(0, GUEST_DEMO - (int)($_SESSION["guest_demo"] ?? 0))];
+}
+// Хто робить AI-запит: користувач (id) або гість (0). $kind: "text" або "demo" (тест/картки)
+function ai_user($conn, $kind, $mode = "") {
+    if (!empty($_SESSION["user_id"])) return (int)$_SESSION["user_id"];
+    if ($kind === "text" && !in_array($mode, GUEST_MODES, true))
+        out(401, ["success" => false, "need_login" => true, "message" => "План навчання і підготовка до іспиту доступні після входу."]);
+    $g = guest_status();
+    if (($kind === "demo" ? $g["guest_demo_left"] : $g["guest_left"]) <= 0)
+        out(403, ["success" => false, "need_login" => true] + $g + ["message" => GUEST_LIMIT_MSG]);
+    $h = guest_ip_hash();
+    $st = $conn->prepare("SELECT cnt FROM guest_usage WHERE ip_hash = ? AND day = CURDATE()");
+    $st->bind_param("s", $h); $st->execute();
+    $byIp = (int)($st->get_result()->fetch_row()[0] ?? 0);
+    $total = (int)$conn->query("SELECT COALESCE(SUM(cnt), 0) FROM guest_usage WHERE day = CURDATE()")->fetch_row()[0];
+    if ($byIp >= GUEST_IP_DAY || $total >= GUEST_DAY_TOTAL)
+        out(429, ["success" => false, "need_login" => true, "message" => "Гостьові запити на сьогодні закінчились. Зареєструйся, щоб продовжити — це безкоштовно."]);
+    return 0;
+}
+// Зараховуємо лише успішний запит гостя; повертаємо, скільки лишилося
+function guest_count($conn, $kind) {
+    $h = guest_ip_hash();
+    $st = $conn->prepare("INSERT INTO guest_usage (ip_hash, day, cnt) VALUES (?, CURDATE(), 1) ON DUPLICATE KEY UPDATE cnt = cnt + 1");
+    $st->bind_param("s", $h); $st->execute();
+    if (session_status() !== PHP_SESSION_ACTIVE) session_start();   // сесію закрив throttle() — відкриваємо, щоб записати лічильник
+    $key = $kind === "demo" ? "guest_demo" : "guest_ai";
+    $_SESSION[$key] = (int)($_SESSION[$key] ?? 0) + 1;
+    $g = guest_status();
+    session_write_close();
+    return $g;
+}
+
 function throttle() {   // захист ключа: не частіше ніж раз на 3 секунди
     $now = microtime(true);
     if (isset($_SESSION["last_ai"]) && $now - $_SESSION["last_ai"] < 3) out(429, ["success" => false, "message" => "Зачекай кілька секунд і спробуй ще раз"]);
@@ -89,14 +134,16 @@ function ensure_column($conn, $table, $col, $def, $minLen = 0) {
 }
 
 // Таблиці створюються автоматично (один раз за сесію)
-if (($_SESSION["schema_v"] ?? 0) < 4) {
+if (($_SESSION["schema_v"] ?? 0) < 7) {
     foreach ([
         "CREATE TABLE IF NOT EXISTS Users (id INT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(100) NOT NULL, email VARCHAR(190) NOT NULL UNIQUE, password VARCHAR(255) NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP) CHARACTER SET utf8mb4",
         "CREATE TABLE IF NOT EXISTS collections (id INT AUTO_INCREMENT PRIMARY KEY, user_id INT NOT NULL, name VARCHAR(120) NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, INDEX (user_id)) CHARACTER SET utf8mb4",
         "CREATE TABLE IF NOT EXISTS flashcards (id INT AUTO_INCREMENT PRIMARY KEY, collection_id INT NOT NULL, topic VARCHAR(255) NOT NULL, front TEXT NOT NULL, back TEXT NOT NULL, hint TEXT NULL, emoji VARCHAR(32) NULL, mnemonic TEXT NULL, image_query VARCHAR(120) NULL, FOREIGN KEY (collection_id) REFERENCES collections(id) ON DELETE CASCADE) CHARACTER SET utf8mb4",
         "CREATE TABLE IF NOT EXISTS quiz_results (id INT AUTO_INCREMENT PRIMARY KEY, user_id INT NOT NULL, topic VARCHAR(255) NULL, correct INT NOT NULL, total INT NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, INDEX (user_id)) CHARACTER SET utf8mb4",
-        "CREATE TABLE IF NOT EXISTS ratings (id INT AUTO_INCREMENT PRIMARY KEY, user_id INT NOT NULL, stars TINYINT NOT NULL, comment VARCHAR(500) NOT NULL DEFAULT '', created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, UNIQUE KEY uq_user (user_id)) CHARACTER SET utf8mb4",
+        "CREATE TABLE IF NOT EXISTS ratings (id INT AUTO_INCREMENT PRIMARY KEY, user_id INT NULL, is_guest TINYINT(1) NOT NULL DEFAULT 0, stars TINYINT NOT NULL, comment VARCHAR(500) NOT NULL DEFAULT '', created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, UNIQUE KEY uq_user (user_id)) CHARACTER SET utf8mb4",
         "CREATE TABLE IF NOT EXISTS study_materials (id INT AUTO_INCREMENT PRIMARY KEY, user_id INT NOT NULL, name VARCHAR(255) NOT NULL, content MEDIUMTEXT NOT NULL, pages INT NOT NULL DEFAULT 0, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, INDEX (user_id)) CHARACTER SET utf8mb4",
+        "CREATE TABLE IF NOT EXISTS guest_usage (ip_hash CHAR(64) NOT NULL, day DATE NOT NULL, cnt INT NOT NULL DEFAULT 0, PRIMARY KEY (ip_hash, day)) CHARACTER SET utf8mb4",
+        "CREATE TABLE IF NOT EXISTS guest_feedback (ip_hash CHAR(64) NOT NULL, day DATE NOT NULL, cnt INT NOT NULL DEFAULT 0, PRIMARY KEY (ip_hash, day)) CHARACTER SET utf8mb4",
     ] as $sql) $conn->query($sql);
     // приведення старих версій таблиць до структури, яку використовує код
     ensure_column($conn, "collections", "name", "VARCHAR(120) NOT NULL", 120);
@@ -105,7 +152,11 @@ if (($_SESSION["schema_v"] ?? 0) < 4) {
     ensure_column($conn, "flashcards", "emoji", "VARCHAR(32) NULL", 32);
     ensure_column($conn, "flashcards", "mnemonic", "TEXT NULL");
     ensure_column($conn, "flashcards", "image_query", "VARCHAR(120) NULL");
-    $_SESSION["schema_v"] = 4;
+    if (!col_info($conn, "ratings", "is_guest")) {   // фідбек від гостей: user_id = NULL, is_guest = 1
+        $conn->query("ALTER TABLE ratings MODIFY user_id INT NULL");
+        $conn->query("ALTER TABLE ratings ADD COLUMN is_guest TINYINT(1) NOT NULL DEFAULT 0 AFTER user_id");
+    }
+    $_SESSION["schema_v"] = 7;
 }
 
 $in = json_decode(file_get_contents("php://input"), true) ?: [];
@@ -143,7 +194,7 @@ case "login": {
 }
 
 case "me":
-    if (empty($_SESSION["user_id"])) out(200, ["logged_in" => false]);
+    if (empty($_SESSION["user_id"])) out(200, ["logged_in" => false, "guest_free" => GUEST_FREE] + guest_status());
     out(200, ["logged_in" => true, "user" => ["id" => $_SESSION["user_id"], "name" => $_SESSION["user_name"], "email" => $_SESSION["user_email"]]]);
 
 case "logout":
@@ -151,8 +202,9 @@ case "logout":
     out(200, ["success" => true]);
 
 case "ai": {   // explain | summary | quiz | plan | exam | ask
-    $uid = login_required();
-    $mode = $in["mode"] ?? ""; $topic = trim($in["topic"] ?? "");
+    $mode = $in["mode"] ?? "";
+    $uid = ai_user($conn, $mode === "quiz" ? "demo" : "text", $mode);   // користувач або гість із безкоштовними запитами
+    $topic = trim($in["topic"] ?? "");
     $level = ["beginner" => "початковий", "medium" => "середній", "advanced" => "просунутий"][$in["level"] ?? ""] ?? "середній";
     $mat = material_context($conn, $uid, (int)($in["material_id"] ?? 0));
     if (($topic === "" && $mat === "") || mb_strlen($topic) > 1500) out(400, ["success" => false, "message" => "Впиши тему або запитання чи обери матеріал"]);
@@ -171,14 +223,15 @@ case "ai": {   // explain | summary | quiz | plan | exam | ask
         $d = json_decode(openai($sys, "Тема: $topic$mat", true, 3000), true);
         $qs = array_values(array_filter($d["questions"] ?? [], fn($x) => !empty($x["q"]) && count($x["options"] ?? []) === 4 && isset($x["correct"]) && $x["correct"] >= 0 && $x["correct"] <= 3));
         if (!$qs) out(502, ["success" => false, "message" => "Не вдалося створити тест. Спробуй ще раз."]);
-        out(200, ["success" => true, "questions" => $qs]);
+        out(200, ["success" => true, "questions" => $qs] + ($uid ? [] : guest_count($conn, "demo")));
     }
     if (!isset($prompts[$mode])) out(400, ["success" => false, "message" => "Невідома дія"]);
-    out(200, ["success" => true, "text" => trim(openai($prompts[$mode], $topic . $mat, false, 2000))]);
+    $text = trim(openai($prompts[$mode], $topic . $mat, false, 2000));
+    out(200, ["success" => true, "text" => $text] + ($uid ? [] : guest_count($conn, "text")));
 }
 
 case "flashcards": {
-    $uid = login_required();
+    $uid = ai_user($conn, "demo");
     $topic = trim($in["topic"] ?? "");
     $level = in_array($in["level"] ?? "", ["beginner", "medium", "advanced"]) ? $in["level"] : "medium";
     $count = max(4, min(16, (int)($in["count"] ?? 10)));
@@ -204,7 +257,7 @@ TXT;
         $cards[] = ["front" => (string)$c["front"], "back" => (string)$c["back"], "hint" => (string)($c["hint"] ?? ""),
             "emoji" => (string)($c["emoji"] ?? ""), "mnemonic" => (string)($c["mnemonic"] ?? ""), "image_query" => (string)($c["image_query"] ?? "")];
     }
-    out(200, ["success" => true, "title" => (string)($d["title"] ?? $topic), "cards" => $cards]);
+    out(200, ["success" => true, "title" => (string)($d["title"] ?? $topic), "cards" => $cards] + ($uid ? [] : guest_count($conn, "demo")));
 }
 
 case "col_list": {
@@ -306,19 +359,42 @@ case "progress_get": {
 }
 
 case "rating_save":
-case "rating_get": {
+case "rating_get": {   // фідбек можна залишити і без входу; у таблиці ratings видно, чи це гість (is_guest = 1)
+    $uid = (int)($_SESSION["user_id"] ?? 0);
     if ($action === "rating_save") {
-        $uid = login_required();
         $stars = (int)($in["stars"] ?? 0); $comment = mb_substr(trim($in["comment"] ?? ""), 0, 500);
         if ($stars < 1 || $stars > 5) out(400, ["success" => false, "message" => "Обери оцінку від 1 до 5"]);
-        $st = $conn->prepare("INSERT INTO ratings (user_id, stars, comment) VALUES (?,?,?) ON DUPLICATE KEY UPDATE stars = VALUES(stars), comment = VALUES(comment), created_at = CURRENT_TIMESTAMP");
-        $st->bind_param("iis", $uid, $stars, $comment); $st->execute();
+        if ($uid) {
+            $st = $conn->prepare("INSERT INTO ratings (user_id, is_guest, stars, comment) VALUES (?,0,?,?) ON DUPLICATE KEY UPDATE stars = VALUES(stars), comment = VALUES(comment), created_at = CURRENT_TIMESTAMP");
+            $st->bind_param("iis", $uid, $stars, $comment); $st->execute();
+        } else {   // гість: один відгук на сесію, повторне надсилання оновлює його
+            $gid = (int)($_SESSION["guest_rating_id"] ?? 0);
+            if ($gid) {
+                $st = $conn->prepare("UPDATE ratings SET stars = ?, comment = ?, created_at = CURRENT_TIMESTAMP WHERE id = ? AND is_guest = 1");
+                $st->bind_param("isi", $stars, $comment, $gid); $st->execute();
+            } else {   // новий відгук від гостя: не більше GUEST_FEEDBACK_IP_DAY з однієї IP за добу
+                $h = guest_ip_hash();
+                $st = $conn->prepare("SELECT cnt FROM guest_feedback WHERE ip_hash = ? AND day = CURDATE()");
+                $st->bind_param("s", $h); $st->execute();
+                if ((int)($st->get_result()->fetch_row()[0] ?? 0) >= GUEST_FEEDBACK_IP_DAY)
+                    out(429, ["success" => false, "message" => "Дякуємо, відгуків на сьогодні вже достатньо. Спробуй завтра або увійди в акаунт."]);
+                $st = $conn->prepare("INSERT INTO guest_feedback (ip_hash, day, cnt) VALUES (?, CURDATE(), 1) ON DUPLICATE KEY UPDATE cnt = cnt + 1");
+                $st->bind_param("s", $h); $st->execute();
+                $st = $conn->prepare("INSERT INTO ratings (user_id, is_guest, stars, comment) VALUES (NULL,1,?,?)");
+                $st->bind_param("is", $stars, $comment); $st->execute();
+                $_SESSION["guest_rating_id"] = $st->insert_id;
+            }
+        }
     }
-    // Відгуки інших користувачів не віддаються: їх бачить лише адміністратор у базі даних (таблиця ratings)
+    // Відгуки інших людей не віддаються: їх бачить лише адміністратор у базі даних (таблиця ratings)
     $mine = null;
-    if (!empty($_SESSION["user_id"])) {
+    if ($uid) {
         $st = $conn->prepare("SELECT stars, comment FROM ratings WHERE user_id = ?");
-        $st->bind_param("i", $_SESSION["user_id"]); $st->execute(); $mine = $st->get_result()->fetch_assoc();
+        $st->bind_param("i", $uid); $st->execute(); $mine = $st->get_result()->fetch_assoc();
+    } elseif (!empty($_SESSION["guest_rating_id"])) {
+        $gid = (int)$_SESSION["guest_rating_id"];
+        $st = $conn->prepare("SELECT stars, comment FROM ratings WHERE id = ? AND is_guest = 1");
+        $st->bind_param("i", $gid); $st->execute(); $mine = $st->get_result()->fetch_assoc();
     }
     if ($mine) $mine["stars"] = (int)$mine["stars"];
     out(200, ["success" => true, "mine" => $mine]);

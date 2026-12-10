@@ -7,8 +7,8 @@
 
     <title>AI Study Assistant</title>
 
-    <link rel="stylesheet" href="style.css?v=11">
-        <script src="App.js?v=12" defer></script>
+    <link rel="stylesheet" href="style.css?v=15">
+        <script src="App.js?v=16" defer></script>
         <script src="intro.js?v=7" defer></script>
 </head>
 
@@ -59,9 +59,9 @@
         <section class="s-hero" id="top">
             <h2>Вчись швидше з AI-помічником</h2>
             <p class="hero-lead">Впиши тему або завантаж лекцію в PDF і отримай пояснення, конспект, тест чи флеш-картки за хвилину.</p>
-            <p class="guest-note guest-only">Ти переглядаєш сайт як гість. AI-помічник, матеріали, план і фідбек стануть доступні після входу — це безкоштовно.</p>
+            <p class="guest-note guest-only">Спробуй без реєстрації: 3 запити до AI і пробний тест або флеш-картки. Матеріали, план навчання, збереження карток і прогрес — після входу.</p>
             <div class="hero-actions">
-                <a class="btn" id="tryBtn" href="register.html">Спробувати</a>
+                <a class="btn" id="tryBtn" href="#helper">Спробувати</a>
                 <a class="btn ghost guest-only" href="login.html">У мене вже є акаунт</a>
             </div>
             <ol class="steps">
@@ -100,7 +100,7 @@
         <section class="s-helper" id="helper">
             <h2>AI-помічник</h2>
 
-            <p class="locked guest-only">Доступно після входу. <a href="login.html">Увійти</a></p>
+            <p class="guest-quota guest-only" id="guestQuota" role="status"></p>
 
             <label for="question" class="field-label">Тема або питання</label>
             <div class="ask-box">
@@ -162,12 +162,12 @@
             <h2>Персональний план навчання</h2>
 
             <p class="hint">Якщо обрано матеріал, план складемо за ним.</p>
-            <p class="locked guest-only">Доступно після входу.</p>
+            <p class="locked guest-only">Доступно після входу: план зберігається у твоєму акаунті. <a href="login.html">Увійти</a></p>
 
             <input
                 type="text"
                 id="subjects"
-                placeholder="Напр.: математика, програмування"
+                placeholder="Напр.: математика"
                 aria-label="Які предмети вчиш"
             >
 
@@ -192,8 +192,7 @@
         <!-- Фідбек -->
         <section class="s-rating">
             <h2>Залиш фідбек</h2>
-            <p class="hint">Як тобі сайт? Відгук побачить лише автор.</p>
-            <p class="locked guest-only">Доступно після входу.</p>
+            <p class="hint">Як тобі сайт? Можна й без входу — відгук побачить лише автор.</p>
 
             <div id="stars" role="radiogroup" aria-label="Оцінка від 1 до 5">
                 <button type="button" role="radio" data-v="1" aria-label="1 з 5">★</button>

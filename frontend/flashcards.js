@@ -126,6 +126,12 @@
     status("AI готує картки за темою «" + req.topic + "». Це займе кілька секунд.");
     try {
       const { ok, data } = await post(API, { action: "flashcards", topic: req.topic, level: req.level, count: 10, material_id: req.material_id || 0 });
+      if (data.need_login) {   // гість уже використав пробну генерацію
+        $("setTitle").textContent = "Пробні картки вже використано";
+        status(data.message + " ");
+        const a = document.createElement("a"); a.href = "register.html"; a.textContent = "Зареєструватися"; $("status").append(a);
+        return;
+      }
       if (!ok) throw new Error(data.message || "Помилка генерації");
       set = { title: data.title, topic: req.topic, level: req.level, material_id: req.material_id || 0, cards: data.cards };
       sessionStorage.setItem("fcSet", JSON.stringify(set));

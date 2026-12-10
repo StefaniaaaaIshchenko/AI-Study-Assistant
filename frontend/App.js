@@ -7,23 +7,25 @@
     let data = {}; try { data = await r.json(); } catch (e) {}
     return { ok: r.ok && data.success !== false, status: r.status, data };
   };
-  const msgOf = (el, t, err) => { el.textContent = t; el.className = err ? "err" : ""; };
+  const msgOf = (el, t, kind) => { el.textContent = t; el.className = kind === true ? "err" : kind || ""; };   // kind: true — помилка, "ok" — успіх
 
   /* ---------- Вхід / вихід ---------- */
+  let guestLeft = 0, guestFree = 3, guestDemo = 0;   // безкоштовні AI-запити гостя і пробний тест/картки (рахує сервер)
   async function initAuth() {
     try {
       const { data } = await call("me");
-      if (!data.logged_in) return null;
+      if (!data.logged_in) { guestLeft = data.guest_left ?? 0; guestFree = data.guest_free ?? 3; guestDemo = data.guest_demo_left ?? 0; return null; }
       const box = $("authBox"); box.replaceChildren();
       const hi = document.createElement("span"); hi.className = "hello"; hi.textContent = "Привіт, " + data.user.name;
       const out = document.createElement("button"); out.type = "button"; out.className = "ghost"; out.textContent = "Вийти";
       out.onclick = async () => { await call("logout"); location.reload(); };
       box.append(hi, out);
-      $("tryBtn").href = "#helper";   // для користувача «Спробувати» веде одразу до помічника
-      $("tryBtn").onclick = (e) => { e.preventDefault(); $("helper").scrollIntoView({ behavior: "smooth" }); setTimeout(() => $("question").focus(), 400); };
       return data.user;
     } catch (e) { return null; }
   }
+
+  // «Спробувати» — і для гостя, і для користувача веде одразу до AI-помічника
+  $("tryBtn").onclick = (e) => { e.preventDefault(); $("helper").scrollIntoView({ behavior: "smooth" }); setTimeout(() => $("question").focus(), 400); };
 
   /* ---------- AI-помічник ---------- */
   const level = () => $("difficulty")?.value || "medium";
@@ -31,6 +33,22 @@
   const TARGET = { explain: "aiResult", summary: "aiResult", quiz: "aiResult", ask: "aiResult", plan: "studyplan", exam: "studyplan" };
   const TITLES = { explain: "Пояснення", summary: "Конспект", ask: "Відповідь", plan: "План навчання", exam: "Підготовка до іспиту" };
   const aiButtons = () => document.querySelectorAll("[data-mode], #askBtn");
+  const isGuest = () => document.body.classList.contains("guest");
+  function updateQuota() {   // показуємо гостю, скільки безкоштовних запитів лишилось, і вимикаємо те, що вже недоступне
+    if (!isGuest()) return;
+    const q = $("guestQuota"); q.replaceChildren();
+    const reg = document.createElement("a"); reg.href = "register.html"; reg.textContent = "Зареєструйся";
+    if (guestLeft > 0 || guestDemo > 0) {
+      const parts = [];
+      if (guestLeft > 0) parts.push(`${guestLeft} з ${guestFree} запитів (пояснення, конспект, питання)`);
+      if (guestDemo > 0) parts.push("1 пробний тест або флеш-картки");
+      q.append(`Без входу: ${parts.join(" і ")}. `, reg, ", щоб без обмежень.");
+    } else q.append("Сподобалось? ", reg, ", щоб продовжити — це безкоштовно.");
+    document.querySelectorAll('[data-mode="explain"], [data-mode="summary"], #askBtn').forEach((b) => (b.disabled = guestLeft <= 0));
+    document.querySelectorAll('[data-mode="quiz"], [data-mode="cards"]').forEach((b) => (b.disabled = guestDemo <= 0));
+    document.querySelectorAll('[data-mode="plan"], [data-mode="exam"], #subjects').forEach((b) => (b.disabled = true));   // план — лише з акаунтом
+    $("question").disabled = $("difficulty").disabled = guestLeft <= 0 && guestDemo <= 0;
+  }
 
   function say(id, text, kind, login) {   // kind: "" | "err" | "loading"
     const el = $(id); el.className = "ai-out" + (kind ? " " + kind : ""); el.textContent = text;
@@ -100,12 +118,15 @@
     say(target, mode === "quiz" ? "AI складає тест…" : "AI думає…", "loading");
     try {
       const { ok, status, data } = await call("ai", { mode, topic: t, level: level(), material_id: useMat || 0 });
+      if (data.guest_left !== undefined) guestLeft = data.guest_left;
+      if (data.guest_demo_left !== undefined) guestDemo = data.guest_demo_left;
+      if (data.need_login) { say(target, data.message + " "); const a = document.createElement("a"); a.href = "register.html"; a.textContent = "Зареєструватися"; $(target).append(a); return; }
       if (status === 401) return say(target, data.message, "err", true);
       if (!ok) return say(target, data.message || "Не вдалося отримати відповідь. Спробуй ще раз.", "err");
       if (mode === "quiz") { say(target, "Тест готовий, він нижче."); startQuiz(data.questions, t || material.name); }
       else showAnswer(target, data.text, mode, t || material.name);
     } catch (e) { say(target, "Немає зв'язку із сервером. Перевір інтернет і спробуй ще раз.", "err"); }
-    finally { if (!document.body.classList.contains("guest")) aiButtons().forEach((b) => (b.disabled = false)); }
+    finally { aiButtons().forEach((b) => (b.disabled = false)); updateQuota(); }
   }
 
   document.addEventListener("click", (e) => {
@@ -224,7 +245,7 @@
       const { ok, status, data } = await call("mat_save", { name: file.name.replace(/\.(pdf|txt)$/i, ""), content: text.slice(0, 300000), pages });
       if (status === 401) return matMsg("Увійди в акаунт, щоб завантажувати матеріали.", true);
       if (!ok) return matMsg(data.message || "Не вдалося зберегти", true);
-      matMsg(text.length > 300000 ? "Збережено (файл дуже великий, тому взято перші 300 тис. символів)." : "Матеріал збережено ✓");
+      matMsg(text.length > 300000 ? "Збережено (файл дуже великий, тому взято перші 300 тис. символів)." : "Матеріал збережено ✓", "ok");
       $("matFile").value = ""; showName();
       material = { id: data.material_id, name: file.name.replace(/\.(pdf|txt)$/i, "") };
       await loadMaterials(true);
@@ -268,6 +289,13 @@
     const total = current.qs.length;
     $("correct").textContent = correct + " з " + total; $("score").textContent = Math.round(correct / total * 100) + "%";
     $("result-section").hidden = false;
+    $("quizSaveNote")?.remove();
+    if (isGuest()) {   // гостю результат не зберігається — кажемо про це прямо
+      const p = document.createElement("p"); p.id = "quizSaveNote"; p.className = "hint";
+      const a = document.createElement("a"); a.href = "register.html"; a.textContent = "Зареєструйся";
+      p.append("Результат не збережено. ", a, ", щоб зберігати результати тестів і бачити свій прогрес.");
+      $("result-section").append(p); return;
+    }
     const { ok, data } = await call("progress_save", { correct, total, topic: current.topic }); if (ok) showProgress(data);
   });
 
@@ -281,18 +309,17 @@
   $("rateSend").addEventListener("click", async () => {
     if (!value) return msgOf($("rateMsg"), "Обери оцінку від 1 до 5 зірок", true);
     const { ok, status, data } = await call("rating_save", { stars: value, comment: $("rateComment").value });
-    if (status === 401) return msgOf($("rateMsg"), "Щоб оцінити сайт, спочатку увійди в акаунт.", true);
     if (!ok) return msgOf($("rateMsg"), data.message || "Не вдалося надіслати", true);
-    msgOf($("rateMsg"), "Дякуємо! Твій відгук надіслано.");
+    msgOf($("rateMsg"), "Дякуємо! Твій відгук надіслано.", "ok");
   });
 
   /* ---------- Старт ---------- */
   (async () => {
     const user = await initAuth();
     document.body.classList.toggle("guest", !user);
-    if (!user) document.querySelectorAll("[data-mode], #askBtn, #matUpload, #matFile, #question, #subjects, #difficulty, #stars button, #rateComment, #rateSend").forEach((b) => (b.disabled = true));
+    if (!user) { document.querySelectorAll("#matUpload, #matFile").forEach((b) => (b.disabled = true)); updateQuota(); }
     loadMaterials(!!user);
-    if (user) { try { showRating((await call("rating_get")).data); } catch (e) {} }
+    try { showRating((await call("rating_get")).data); } catch (e) {}   // фідбек можна залишити й без входу
     if (user) {
       $("progressHint").textContent = "Пройди перший тест, і тут з'явиться результат."; 
       const { ok, data } = await call("progress_get");

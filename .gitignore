@@ -10,3 +10,4 @@ backend/db_hosting.php
 .backup_claude/
 *.zip
 backend/check_db.php
+backend/ip_check.php

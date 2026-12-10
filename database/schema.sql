@@ -67,13 +67,29 @@ CREATE TABLE IF NOT EXISTS quiz_results (
   FOREIGN KEY (user_id) REFERENCES Users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB CHARACTER SET utf8mb4;
 
--- Оцінки сайту (одна на користувача)
+-- Оцінки сайту: одна на користувача; гості — user_id = NULL, is_guest = 1
 CREATE TABLE IF NOT EXISTS ratings (
   id          INT AUTO_INCREMENT PRIMARY KEY,
-  user_id     INT NOT NULL,
+  user_id     INT NULL,
+  is_guest    TINYINT(1) NOT NULL DEFAULT 0,
   stars       TINYINT NOT NULL,
   comment     VARCHAR(500) NOT NULL DEFAULT '',
   created_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   UNIQUE KEY uq_user (user_id),
   FOREIGN KEY (user_id) REFERENCES Users(id) ON DELETE CASCADE
+) ENGINE=InnoDB CHARACTER SET utf8mb4;
+
+-- Гостьовий режим: лічильники за хешем IP (саму IP-адресу не зберігаємо)
+CREATE TABLE IF NOT EXISTS guest_usage (      -- AI-запити гостей за добу
+  ip_hash  CHAR(64) NOT NULL,
+  day      DATE NOT NULL,
+  cnt      INT NOT NULL DEFAULT 0,
+  PRIMARY KEY (ip_hash, day)
+) ENGINE=InnoDB CHARACTER SET utf8mb4;
+
+CREATE TABLE IF NOT EXISTS guest_feedback (   -- нові відгуки гостей за добу
+  ip_hash  CHAR(64) NOT NULL,
+  day      DATE NOT NULL,
+  cnt      INT NOT NULL DEFAULT 0,
+  PRIMARY KEY (ip_hash, day)
 ) ENGINE=InnoDB CHARACTER SET utf8mb4;
