@@ -11,3 +11,4 @@ backend/db_hosting.php
 *.zip
 backend/check_db.php
 backend/ip_check.php
+_shots/

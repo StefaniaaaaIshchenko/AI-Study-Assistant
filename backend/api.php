@@ -186,6 +186,18 @@ function plan_load($conn, $uid, $pid) {   // план з усіма завдан
     return $p;
 }
 
+// Додає зовнішній ключ user_id → Users(id) ON DELETE CASCADE, якщо його немає.
+// Спершу прибирає «осиротілі» рядки видалених користувачів — інакше MySQL не дасть створити ключ.
+function ensure_user_fk($conn, $table) {
+    $st = $conn->prepare("SELECT COUNT(*) FROM information_schema.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = 'user_id' AND REFERENCED_TABLE_NAME = 'Users'");
+    $st->bind_param("s", $table); $st->execute();
+    if ((int)$st->get_result()->fetch_row()[0] > 0) return;
+    try {
+        $conn->query("DELETE FROM `$table` WHERE user_id IS NOT NULL AND user_id NOT IN (SELECT id FROM Users)");
+        $conn->query("ALTER TABLE `$table` ADD CONSTRAINT `fk_{$table}_user` FOREIGN KEY (user_id) REFERENCES Users(id) ON DELETE CASCADE");
+    } catch (mysqli_sql_exception $e) { error_log("FK $table: " . $e->getMessage()); }   // сайт працює далі навіть без ключа
+}
+
 // Довантажує відсутню колонку або розширює закоротку — щоб стара структура БД не ламала код
 function col_info($conn, $table, $col) {
     $st = $conn->prepare("SELECT CHARACTER_MAXIMUM_LENGTH AS len FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?");
@@ -199,17 +211,17 @@ function ensure_column($conn, $table, $col, $def, $minLen = 0) {
 }
 
 // Таблиці створюються автоматично (один раз за сесію)
-if (($_SESSION["schema_v"] ?? 0) < 10) {
+if (($_SESSION["schema_v"] ?? 0) < 11) {
     foreach ([
         "CREATE TABLE IF NOT EXISTS Users (id INT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(100) NOT NULL, email VARCHAR(190) NOT NULL UNIQUE, password VARCHAR(255) NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP) CHARACTER SET utf8mb4",
         "CREATE TABLE IF NOT EXISTS collections (id INT AUTO_INCREMENT PRIMARY KEY, user_id INT NOT NULL, name VARCHAR(120) NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, INDEX (user_id)) CHARACTER SET utf8mb4",
         "CREATE TABLE IF NOT EXISTS flashcards (id INT AUTO_INCREMENT PRIMARY KEY, collection_id INT NOT NULL, topic VARCHAR(255) NOT NULL, front TEXT NOT NULL, back TEXT NOT NULL, hint TEXT NULL, emoji VARCHAR(32) NULL, mnemonic TEXT NULL, image_query VARCHAR(120) NULL, FOREIGN KEY (collection_id) REFERENCES collections(id) ON DELETE CASCADE) CHARACTER SET utf8mb4",
-        "CREATE TABLE IF NOT EXISTS quiz_results (id INT AUTO_INCREMENT PRIMARY KEY, user_id INT NOT NULL, topic VARCHAR(255) NULL, correct INT NOT NULL, total INT NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, INDEX (user_id)) CHARACTER SET utf8mb4",
-        "CREATE TABLE IF NOT EXISTS ratings (id INT AUTO_INCREMENT PRIMARY KEY, user_id INT NULL, is_guest TINYINT(1) NOT NULL DEFAULT 0, stars TINYINT NOT NULL, comment VARCHAR(500) NOT NULL DEFAULT '', created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, UNIQUE KEY uq_user (user_id)) CHARACTER SET utf8mb4",
-        "CREATE TABLE IF NOT EXISTS study_materials (id INT AUTO_INCREMENT PRIMARY KEY, user_id INT NOT NULL, name VARCHAR(255) NOT NULL, content MEDIUMTEXT NOT NULL, pages INT NOT NULL DEFAULT 0, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, INDEX (user_id)) CHARACTER SET utf8mb4",
+        "CREATE TABLE IF NOT EXISTS quiz_results (id INT AUTO_INCREMENT PRIMARY KEY, user_id INT NOT NULL, topic VARCHAR(255) NULL, correct INT NOT NULL, total INT NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, INDEX (user_id), FOREIGN KEY (user_id) REFERENCES Users(id) ON DELETE CASCADE) CHARACTER SET utf8mb4",
+        "CREATE TABLE IF NOT EXISTS ratings (id INT AUTO_INCREMENT PRIMARY KEY, user_id INT NULL, is_guest TINYINT(1) NOT NULL DEFAULT 0, stars TINYINT NOT NULL, comment VARCHAR(500) NOT NULL DEFAULT '', created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, UNIQUE KEY uq_user (user_id), FOREIGN KEY (user_id) REFERENCES Users(id) ON DELETE CASCADE) CHARACTER SET utf8mb4",
+        "CREATE TABLE IF NOT EXISTS study_materials (id INT AUTO_INCREMENT PRIMARY KEY, user_id INT NOT NULL, name VARCHAR(255) NOT NULL, content MEDIUMTEXT NOT NULL, pages INT NOT NULL DEFAULT 0, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, INDEX (user_id), FOREIGN KEY (user_id) REFERENCES Users(id) ON DELETE CASCADE) CHARACTER SET utf8mb4",
         "CREATE TABLE IF NOT EXISTS guest_usage (ip_hash CHAR(64) NOT NULL, day DATE NOT NULL, cnt INT NOT NULL DEFAULT 0, PRIMARY KEY (ip_hash, day)) CHARACTER SET utf8mb4",
-        "CREATE TABLE IF NOT EXISTS study_history (id INT AUTO_INCREMENT PRIMARY KEY, user_id INT NOT NULL, mode VARCHAR(16) NOT NULL, title VARCHAR(255) NOT NULL, level VARCHAR(16) NOT NULL DEFAULT 'medium', content MEDIUMTEXT NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, INDEX (user_id, id)) CHARACTER SET utf8mb4",
-        "CREATE TABLE IF NOT EXISTS study_plans (id INT AUTO_INCREMENT PRIMARY KEY, user_id INT NOT NULL, title VARCHAR(255) NOT NULL, level VARCHAR(16) NOT NULL DEFAULT 'medium', created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, INDEX (user_id)) CHARACTER SET utf8mb4",
+        "CREATE TABLE IF NOT EXISTS study_history (id INT AUTO_INCREMENT PRIMARY KEY, user_id INT NOT NULL, mode VARCHAR(16) NOT NULL, title VARCHAR(255) NOT NULL, level VARCHAR(16) NOT NULL DEFAULT 'medium', content MEDIUMTEXT NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, INDEX (user_id, id), FOREIGN KEY (user_id) REFERENCES Users(id) ON DELETE CASCADE) CHARACTER SET utf8mb4",
+        "CREATE TABLE IF NOT EXISTS study_plans (id INT AUTO_INCREMENT PRIMARY KEY, user_id INT NOT NULL, title VARCHAR(255) NOT NULL, level VARCHAR(16) NOT NULL DEFAULT 'medium', created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, INDEX (user_id), FOREIGN KEY (user_id) REFERENCES Users(id) ON DELETE CASCADE) CHARACTER SET utf8mb4",
         "CREATE TABLE IF NOT EXISTS plan_tasks (id INT AUTO_INCREMENT PRIMARY KEY, plan_id INT NOT NULL, day INT NOT NULL, focus VARCHAR(255) NOT NULL DEFAULT '', topic VARCHAR(120) NOT NULL, title VARCHAR(255) NOT NULL, task TEXT NOT NULL, status VARCHAR(10) NOT NULL DEFAULT 'todo', score INT NULL, attempts INT NOT NULL DEFAULT 0, answer TEXT NULL, feedback TEXT NULL, updated_at TIMESTAMP NULL, INDEX (plan_id), FOREIGN KEY (plan_id) REFERENCES study_plans(id) ON DELETE CASCADE) CHARACTER SET utf8mb4",
         "CREATE TABLE IF NOT EXISTS guest_feedback (ip_hash CHAR(64) NOT NULL, day DATE NOT NULL, cnt INT NOT NULL DEFAULT 0, PRIMARY KEY (ip_hash, day)) CHARACTER SET utf8mb4",
     ] as $sql) $conn->query($sql);
@@ -221,11 +233,13 @@ if (($_SESSION["schema_v"] ?? 0) < 10) {
     ensure_column($conn, "flashcards", "mnemonic", "TEXT NULL");
     ensure_column($conn, "flashcards", "image_query", "VARCHAR(120) NULL");
     ensure_column($conn, "flashcards", "anim_query", "VARCHAR(120) NULL");   // пошук анімованої GIF-схеми процесу
+    // Зовнішні ключі на Users для таблиць, створених старими версіями без них (знайдено тестом каскадного видалення)
+    foreach (["study_materials", "quiz_results", "ratings", "study_history", "study_plans"] as $t) ensure_user_fk($conn, $t);
     if (!col_info($conn, "ratings", "is_guest")) {   // фідбек від гостей: user_id = NULL, is_guest = 1
         $conn->query("ALTER TABLE ratings MODIFY user_id INT NULL");
         $conn->query("ALTER TABLE ratings ADD COLUMN is_guest TINYINT(1) NOT NULL DEFAULT 0 AFTER user_id");
     }
-    $_SESSION["schema_v"] = 10;
+    $_SESSION["schema_v"] = 11;
 }
 
 $in = json_decode(file_get_contents("php://input"), true) ?: [];
@@ -441,7 +455,10 @@ case "plan_create": {   // AI складає план із конкретних 
 - Рівень складності: $level. Якщо додано навчальні матеріали — будуй план за їхніми розділами.
 - Формули пиши в LaTeX між \$...\$; у JSON екрануй зворотну скісну риску. Назви таблиць, полів, функцій і код пиши в `...`, не в \$...\$.
 TXT;
-    $d = json_decode(openai($sys, "Що вчу: " . ($topic !== "" ? $topic : "навчальні матеріали нижче") . $mat, true, 6000), true);
+    for ($try = 0; $try < 2; $try++) {
+        $d = json_decode(openai($sys, "Що вчу: " . ($topic !== "" ? $topic : "навчальні матеріали нижче") . $mat, true, 6000), true);
+        if (!empty($d["days"])) break;
+    }
     $rows = [];
     foreach (($d["days"] ?? []) as $day) {
         $dn = max(1, min(60, (int)($day["day"] ?? 0)));
@@ -523,12 +540,15 @@ case "plan_check": {   // AI перевіряє письмову відпові�
 Ти уважний і доброзичливий викладач. Перевір письмову відповідь студента на навчальне завдання. Рівень студента: $level.
 Оціни від 0 до 100: правильність змісту, повнота відповіді на всі частини завдання, розуміння (а не загальні слова). Зараховується від 60 балів.
 Відповідай ЛИШЕ JSON: {"score":0,"feedback":"..."}
-feedback — 2–5 речень українською, звертайся на «ти» і без роду (не «впорався/впоралася», а «тобі вдалося», «ти показуєш»): що зроблено добре; що неправильно або пропущено і як виправити. Якщо менше 60 — дай підказку, але не готову відповідь. Формули — у LaTeX між \$...\$ (у JSON екрануй зворотну скісну риску).
+feedback — 2–5 речень українською, звертайся на «ти» і без роду (не «впорався/впоралася», а «тобі вдалося», «ти показуєш»): що зроблено добре; що неправильно або пропущено і як виправити. Якщо менше 60 — дай підказку, але не готову відповідь. Формули — у LaTeX між \$...\$ (у JSON екрануй зворотну скісну риску); назви таблиць, полів і код — у `...`, не в LaTeX.
 Якщо відповідь не стосується завдання або порожня за змістом — score 0.
 Якщо до відповіді додано фото чи скани (зокрема рукописний розв'язок) — уважно прочитай їх і оцінюй разом із текстом; якщо щось нечитабельно, скажи про це у feedback. Якщо додано файли з кодом — перевір, чи код правильний і чи розв'язує завдання.
 TXT;
     $note = $images ? "\n\n[До відповіді додано фото/скани: " . count($images) . "]" : "";
-    $d = json_decode(openai($sys, "Тема: {$t["topic"]}\nЗавдання: {$t["title"]}. {$t["task"]}\n\nВідповідь студента:\n" . ($answer !== "" ? $answer : "(лише фото)") . $note, true, 1500, $images), true);
+    for ($try = 0; $try < 2; $try++) {   // модель зрідка повертає не-JSON — тоді одна повторна спроба
+        $d = json_decode(openai($sys, "Тема: {$t["topic"]}\nЗавдання: {$t["title"]}. {$t["task"]}\n\nВідповідь студента:\n" . ($answer !== "" ? $answer : "(лише фото)") . $note, true, 1500, $images), true);
+        if (is_array($d) && isset($d["score"])) break;
+    }
     $answer = trim($answer . $note);
     if (!is_array($d) || !isset($d["score"])) out(502, ["success" => false, "message" => "Не вдалося перевірити. Спробуй ще раз."]);
     $score = max(0, min(100, (int)$d["score"])); $feedback = trim((string)($d["feedback"] ?? ""));

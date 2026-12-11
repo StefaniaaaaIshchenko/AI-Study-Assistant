@@ -6,10 +6,10 @@ REST-подібний API на PHP 8 + MySQL. Усі дії обробляє о�
 
 | Файл | Призначення |
 | --- | --- |
-| `api.php` | Єдина точка входу: маршрутизація дій, авторизація, робота з БД, OpenAI |
+| `api.php` | Єдина точка входу: маршрутизація дій, авторизація, робота з БД, AI (Gemini / OpenAI / Groq) |
 | `database.php` | Підключення до MySQL (MAMP локально або хостинг) |
 | `db_hosting.php` | Дані бази на хостингу (**не публікувати**, у `.gitignore`) |
-| `config.php` | Ключ і модель OpenAI (**не публікувати**, у `.gitignore`) |
+| `config.php` | Вибір AI-сервісу і ключ (**не публікувати**, у `.gitignore`) |
 | `config.example.php` | Шаблон `config.php` без ключа |
 | `openapi.yaml` | Специфікація API у форматі OpenAPI 3.0 |
 | `docs.html` | Документація API у Swagger UI |
@@ -18,9 +18,9 @@ REST-подібний API на PHP 8 + MySQL. Усі дії обробляє о�
 
 1. Скопіюй `config.example.php` у `config.php` і впиши ключ:
    ```php
-   return ["openai_key" => "sk-...", "model" => "gpt-4o-mini"];
+   return ["provider" => "gemini", "gemini_key" => "AIza..."];
    ```
-   Або задай змінну середовища `OPENAI_API_KEY`.
+   Безкоштовний ключ: aistudio.google.com → Get API key. Також підтримуються `"openai"` і `"groq"`, або змінні середовища `GEMINI_API_KEY` / `OPENAI_API_KEY` / `GROQ_API_KEY`.
 2. База даних:
    - **локально (MAMP):** `127.0.0.1:8889`, користувач `root`, пароль `root`, база `ai_study_assistant`;
    - **хостинг:** дані в `db_hosting.php`: `return ["host", "user", "password", "database", 3306];`
@@ -73,11 +73,11 @@ curl -X POST http://localhost:8888/ai-study-assistant/backend/api.php \
 | 409 | Email уже зареєстрований |
 | 413 | Матеріал понад 300 000 символів |
 | 429 | Забагато AI-запитів (не частіше ніж раз на 3 с) |
-| 500 / 502 | Помилка сервера / OpenAI |
+| 500 / 502 | Помилка сервера / AI-сервісу |
 
 ## Безпека
 
 - Паролі: `password_hash` / `password_verify` (bcrypt); після входу — `session_regenerate_id`.
 - Усі SQL-запити з даними користувача — підготовлені (`prepare` + `bind_param`).
 - Кожен запит до матеріалів і колекцій перевіряє `user_id`, тож чужі дані недоступні.
-- Ключ OpenAI зберігається лише на сервері; ліміт AI-запитів захищає баланс.
+- Ключ AI-сервісу зберігається лише на сервері; ліміти AI-запитів (зокрема для гостей) захищають безкоштовну квоту.

@@ -16,7 +16,7 @@ info:
 
     **Коди відповідей:** 200/201 — успіх, 400 — некоректні дані, 401 — потрібен вхід,
     404 — не знайдено, 405 — не POST, 409 — email зайнятий, 413 — завеликий матеріал,
-    429 — забагато AI-запитів (не частіше ніж раз на 3 с), 500 — помилка сервера, 502 — помилка OpenAI.
+    429 — забагато AI-запитів (не частіше ніж раз на 3 с), 500 — помилка сервера, 502 — помилка AI-сервісу.
 servers:
   - url: api.php
     description: Поточний сервер (MAMP або хостинг)
@@ -120,7 +120,7 @@ paths:
       tags: [AI]
       summary: Пояснення, конспект, тест, план, підготовка до іспиту, запитання
       description: |
-        Звертається до OpenAI (gpt-4o-mini). Потрібна тема `topic` або хоча б один матеріал у `material_ids`.
+        Звертається до AI-сервісу (за замовчуванням Google Gemini через OpenAI-сумісний API; можна перемкнути на OpenAI або Groq у config.php). Потрібна тема `topic` або хоча б один матеріал у `material_ids`.
         Для `mode = quiz` повертає `questions`, для інших режимів — `text`.
       security: [ { session: [] } ]
       requestBody:
@@ -643,7 +643,7 @@ components:
       description: Забагато AI-запитів (ліміт — раз на 3 секунди)
       content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
     AiError:
-      description: Помилка OpenAI (закінчився баланс, недійсний ключ, перевантаження)
+      description: Помилка AI-сервісу (вичерпаний ліміт, недійсний ключ, перевантаження)
       content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
     Progress:
       description: Статистика тестів користувача

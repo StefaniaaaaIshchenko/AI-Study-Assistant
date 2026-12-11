@@ -52,6 +52,7 @@ CREATE TABLE IF NOT EXISTS flashcards (
   emoji          VARCHAR(32) NULL,
   mnemonic       TEXT NULL,
   image_query    VARCHAR(120) NULL,
+  anim_query     VARCHAR(120) NULL,              -- пошук анімованої GIF-схеми процесу
   FOREIGN KEY (collection_id) REFERENCES collections(id) ON DELETE CASCADE
 ) ENGINE=InnoDB CHARACTER SET utf8mb4;
 

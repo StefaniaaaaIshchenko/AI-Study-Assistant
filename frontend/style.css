@@ -156,7 +156,7 @@ section {
   border: 1px solid var(--line);
 }
 .s-plan       { grid-column: span 8; }
-.s-progress   { grid-column: span 4; align-self: start; position: sticky; top: 88px; }   /* висота — за вмістом, тримається поруч із планом */
+.s-progress   { grid-column: span 4; align-self: start; }   /* висота — за вмістом, не розтягується на висоту плану */
 
 h2 { margin: 0 0 18px; font-family: var(--font-head); font-size: clamp(20px, 2.4vw, 26px); font-weight: 600; letter-spacing: -0.02em; }
 h3 { margin: 18px 0 8px; font-size: 16px; }
