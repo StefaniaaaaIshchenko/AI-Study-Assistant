@@ -5,13 +5,11 @@ document.addEventListener("DOMContentLoaded", () => {
     form.addEventListener("submit", async (event) => {
         event.preventDefault();
 
-        // Отримуємо значення полів
         const name = document.getElementById("name").value.trim();
         const email = document.getElementById("email").value.trim();
         const password = document.getElementById("password").value;
         const confirmPassword = document.getElementById("confirm-password").value;
 
-        // Перевіряємо підтвердження пароля
         if (password !== confirmPassword) {
             alert("Паролі не збігаються!");
             return;
@@ -23,7 +21,6 @@ document.addEventListener("DOMContentLoaded", () => {
         }
 
         try {
-            // Відправляємо дані на PHP-сервер
             const response = await fetch("../backend/api.php", {
                 method: "POST",
                 headers: {
@@ -43,7 +40,6 @@ document.addEventListener("DOMContentLoaded", () => {
 
                 form.reset();
 
-                // Переходимо на сторінку входу
                 window.location.href = "login.html";
             } else {
                 alert(result.message || "Не вдалося зареєструватися.");

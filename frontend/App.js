@@ -1,4 +1,3 @@
-// Уся логіка головної сторінки: вхід/вихід, AI-помічник, тест, прогрес, перехід до карток, оцінка сайту
 (() => {
   const $ = (id) => document.getElementById(id);
   const API = "../backend/api.php";
@@ -7,10 +6,9 @@
     let data = {}; try { data = await r.json(); } catch (e) {}
     return { ok: r.ok && data.success !== false, status: r.status, data };
   };
-  const msgOf = (el, t, kind) => { el.textContent = t; el.className = kind === true ? "err" : kind || ""; };   // kind: true — помилка, "ok" — успіх
+  const msgOf = (el, t, kind) => { el.textContent = t; el.className = kind === true ? "err" : kind || ""; };
 
-  /* ---------- Вхід / вихід ---------- */
-  let guestLeft = 0, guestFree = 3, guestDemo = 0;   // безкоштовні AI-запити гостя і пробний тест/картки (рахує сервер)
+  let guestLeft = 0, guestFree = 3, guestDemo = 0;
   async function initAuth() {
     try {
       const { data } = await call("me");
@@ -24,17 +22,14 @@
     } catch (e) { return null; }
   }
 
-  // «Спробувати» — і для гостя, і для користувача веде одразу до AI-помічника
   $("tryBtn").onclick = (e) => { e.preventDefault(); $("helper").scrollIntoView({ behavior: "smooth" }); setTimeout(() => $("question").focus(), 400); };
 
-  /* ---------- AI-помічник ---------- */
   const level = () => $("difficulty")?.value || "medium";
   const topic = () => $("question").value.trim();
   const TARGET = { explain: "aiResult", summary: "aiResult", quiz: "aiResult", ask: "aiResult", plan: "studyplan", exam: "studyplan" };
   const TITLES = { explain: "Пояснення", summary: "Конспект", ask: "Відповідь", plan: "План навчання", exam: "Підготовка до іспиту" };
   const aiButtons = () => document.querySelectorAll("[data-mode], #askBtn");
   const isGuest = () => document.body.classList.contains("guest");
-  // Скільки питань у тесті: вибране число або «за рівнем» (початковий 5, середній 10, просунутий 15)
   const AUTO_COUNT = { beginner: 5, medium: 10, advanced: 15 };
   const LEVEL_TEXT = { beginner: "прості питання на визначення й базові факти", medium: "питання на розуміння й застосування", advanced: "складні питання: аналіз, задачі, підступні варіанти" };
   const quizCount = () => { const v = $("quizCount").value; return v === "auto" ? AUTO_COUNT[level()] : +v; };
@@ -44,7 +39,7 @@
   }
   $("difficulty").addEventListener("change", updateLevelHint);
   $("quizCount").addEventListener("change", updateLevelHint);
-  function updateQuota() {   // показуємо гостю, скільки безкоштовних запитів лишилось, і вимикаємо те, що вже недоступне
+  function updateQuota() {
     if (!isGuest()) return;
     const q = $("guestQuota"); q.replaceChildren();
     const reg = document.createElement("a"); reg.href = "register.html"; reg.textContent = "Зареєструйся";
@@ -56,16 +51,15 @@
     } else q.append("Сподобалось? ", reg, ", щоб продовжити — це безкоштовно.");
     document.querySelectorAll('[data-mode="explain"], [data-mode="summary"], #askBtn').forEach((b) => (b.disabled = guestLeft <= 0));
     document.querySelectorAll('[data-mode="quiz"], [data-mode="cards"]').forEach((b) => (b.disabled = guestDemo <= 0));
-    document.querySelectorAll('[data-mode="plan"], [data-mode="exam"], #subjects, #ownTaskBtn').forEach((b) => (b.disabled = true));   // план — лише з акаунтом
+    document.querySelectorAll('[data-mode="plan"], [data-mode="exam"], #subjects, #ownTaskBtn').forEach((b) => (b.disabled = true));
     $("question").disabled = $("difficulty").disabled = guestLeft <= 0 && guestDemo <= 0;
   }
 
-  function say(id, text, kind, login) {   // kind: "" | "err" | "loading"
+  function say(id, text, kind, login) {
     const el = $(id); el.className = "ai-out" + (kind ? " " + kind : ""); el.textContent = text;
     if (login) { const a = document.createElement("a"); a.href = "login.html"; a.textContent = " Увійти"; el.appendChild(a); }
   }
 
-  // Безпечний рендер Markdown: лише заголовки, списки, **жирний**, `код`, блоки коду і формули LaTeX; без innerHTML
   const mathText = (parent, str) => (window.MathText ? MathText.append(parent, str) : parent.append(str));
   function inline(parent, str) {
     const re = /(\*\*[^*]+\*\*|`[^`]+`)/g; let last = 0, m;
@@ -82,12 +76,12 @@
     let list = null, type = "", inCode = false, code = [], inMath = false, tex = [];
     for (const raw of text.replace(/\r/g, "").split("\n")) {
       const tl = raw.trim();
-      if (inMath) {   // кінець багаторядкової формули $$ … $$
+      if (inMath) {
         if (/(\$\$|\\\])$/.test(tl)) { tex.push(tl.replace(/(\$\$|\\\])$/, "")); root.append(window.MathText ? MathText.block(tex.join("\n")) : tex.join("\n")); tex = []; inMath = false; }
         else tex.push(raw);
         continue;
       }
-      if (!inCode && /^(\$\$|\\\[)/.test(tl) && !/^(\$\$[\s\S]+\$\$|\\\[[\s\S]+\\\])$/.test(tl)) {   // початок багаторядкової формули
+      if (!inCode && /^(\$\$|\\\[)/.test(tl) && !/^(\$\$[\s\S]+\$\$|\\\[[\s\S]+\\\])$/.test(tl)) {
         list = null; inMath = true; tex = [tl.replace(/^(\$\$|\\\[)/, "")]; continue;
       }
       if (raw.trim().startsWith("```")) {
@@ -109,16 +103,16 @@
     if (inCode && code.length) { const pre = document.createElement("pre"); pre.textContent = code.join("\n"); root.append(pre); }
     return root;
   }
-  function savePdf(node, title) {   // друк відповіді в PDF через вікно браузера
+  function savePdf(node, title) {
     const w = window.open("", "_blank"); if (!w) return;
     w.document.title = title;
     const st = w.document.createElement("style");
     st.textContent = "body{font:16px/1.6 Georgia,serif;max-width:720px;margin:40px auto;padding:0 20px;color:#111}h1{font-size:24px}h3,h4{margin:1.2em 0 .4em}pre,code{background:#f2f2f2;font-family:Menlo,monospace}pre{padding:12px;white-space:pre-wrap}";
     w.document.head.append(st);
-    if (window.MathText) { const k = w.document.createElement("link"); k.rel = "stylesheet"; k.href = MathText.css; w.document.head.append(k); }   // стилі формул
+    if (window.MathText) { const k = w.document.createElement("link"); k.rel = "stylesheet"; k.href = MathText.css; w.document.head.append(k); }
     const h = w.document.createElement("h1"); h.textContent = title;
     w.document.body.append(h, w.document.importNode(node, true));
-    w.focus(); setTimeout(() => w.print(), 400);   // даємо підвантажитися стилям формул
+    w.focus(); setTimeout(() => w.print(), 400);
   }
   function showAnswer(id, text, mode, t) {
     const el = $(id); el.className = "ai-out"; el.replaceChildren();
@@ -134,9 +128,9 @@
   async function run(mode) {
     const target = TARGET[mode];
     const t = target === "studyplan" ? ($("subjects").value.trim() || topic()) : topic();
-    const useMat = selected.length;   // якщо матеріали обрано, AI спирається на них
+    const useMat = selected.length;
     if (!t && !useMat) { say(target, target === "studyplan" ? "Впиши предмети, які вчиш, або обери матеріал." : "Спочатку впиши тему або питання в поле вище або обери матеріал.", "err"); if (target !== "studyplan") $("question").focus(); return; }
-    aiButtons().forEach((b) => (b.disabled = true));   // без повторних кліків, поки AI думає
+    aiButtons().forEach((b) => (b.disabled = true));
     say(target, mode === "quiz" ? `AI складає тест (${isGuest() ? 5 : quizCount()} питань)…` : "AI думає…", "loading");
     try {
       const { ok, status, data } = await call("ai", { mode, topic: t, level: level(), material_ids: selIds(), count: quizCount() });
@@ -146,7 +140,7 @@
       if (status === 401) return say(target, data.message, "err", true);
       if (!ok) return say(target, data.message || "Не вдалося отримати відповідь. Спробуй ще раз.", "err");
       if (mode === "quiz" ? !Array.isArray(data.questions) : typeof data.text !== "string") return say(target, "Сервер відповів незрозуміло. Онови сторінку й спробуй ще раз.", "err");
-      if (data.history_id) loadHistory();   // відповідь уже збережена в «Мої теми»
+      if (data.history_id) loadHistory();
       if (mode === "quiz") { say(target, `Тест готовий: ${data.questions.length} питань, він нижче.`); startQuiz(data.questions, t || selNames()); }
       else showAnswer(target, data.text, mode, t || selNames());
     } catch (e) { console.error(e); say(target, e instanceof TypeError && /fetch|network|load/i.test(e.message) ? "Немає зв'язку із сервером. Перевір інтернет і спробуй ще раз." : "Щось пішло не так. Онови сторінку й спробуй ще раз.", "err"); }
@@ -157,8 +151,8 @@
     const btn = e.target.closest("button"); if (!btn) return;
     if (btn.id === "askBtn") return run("ask");
     const mode = btn.dataset.mode; if (!mode) return;
-    if (mode === "plan") return createPlan();   // план — окремий інтерактивний блок із завданнями
-    if (mode === "cards") {   // картки — на окремій сторінці
+    if (mode === "plan") return createPlan();
+    if (mode === "cards") {
       const t = topic() || $("subjects")?.value.trim() || selNames();
       if (!t) { say("aiResult", "Спочатку впиши тему або обери матеріал, за яким зробити картки.", "err"); $("question").focus(); return; }
       sessionStorage.setItem("fcRequest", JSON.stringify({ topic: t, level: level(), material_ids: selIds() }));
@@ -166,28 +160,25 @@
     }
     run(mode);
   });
-  // Enter — надіслати питання, Shift+Enter — новий рядок
   $("question").addEventListener("keydown", (e) => {
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!$("askBtn").disabled) run("ask"); }
   });
 
-  /* ---------- Меню на мобільному ---------- */
   $("burger").addEventListener("click", () => {
     const open = document.body.classList.toggle("nav-open");
     $("burger").setAttribute("aria-expanded", open);
   });
   $("mainNav").addEventListener("click", (e) => { if (e.target.closest("a")) { document.body.classList.remove("nav-open"); $("burger").setAttribute("aria-expanded", "false"); } });
 
-  /* ---------- Навчальні матеріали ---------- */
   const PDFJS = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/";
   const MAX_SEL = 5;
-  let selected = [];   // обрані матеріали: [{ id, name }]
+  let selected = [];
   try { selected = (JSON.parse(sessionStorage.getItem("materials")) || []).filter((m) => m && +m.id); } catch (e) {}
   const selIds = () => selected.map((m) => +m.id);
   const selNames = () => selected.map((m) => m.name).join(", ");
   const matMsg = (t, err) => msgOf($("matMsg"), t, err);
 
-  function loadPdfJs() {   // бібліотека PDF підвантажується лише тоді, коли вона потрібна
+  function loadPdfJs() {
     if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
     return new Promise((res, rej) => {
       const sc = document.createElement("script"); sc.src = PDFJS + "pdf.min.js";
@@ -196,7 +187,7 @@
       document.head.appendChild(sc);
     });
   }
-  async function readFile(file) {   // повертає { text, pages }
+  async function readFile(file) {
     if (/\.txt$/i.test(file.name) || file.type === "text/plain") return { text: await file.text(), pages: 0 };
     const lib = await loadPdfJs();
     const pdf = await lib.getDocument({ data: await file.arrayBuffer() }).promise;
@@ -209,7 +200,7 @@
     return { text: text.replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim(), pages: pdf.numPages };
   }
 
-  function showSelection() {   // підсвічуємо обрані матеріали і пишемо в помічнику, з чим працюємо
+  function showSelection() {
     sessionStorage.setItem("materials", JSON.stringify(selected));
     const u = $("matUsing"); u.replaceChildren();
     if (selected.length) {
@@ -261,21 +252,20 @@
       }
       ul.appendChild(li);
     });
-    selected = selected.filter((x) => data.materials.some((m) => +m.id === +x.id));   // прибираємо видалені
+    selected = selected.filter((x) => data.materials.some((m) => +m.id === +x.id));
     showSelection();
   }
 
-  // Завантаження файлів: можна перетягнути або обрати кілька, і докидати нові, поки йде завантаження — вони стають у чергу
   const dz = $("dropzone"), queue = [];
   let busy = false, doneCount = 0, totalCount = 0;
-  const idleText = "або натисни, щоб обрати файли (до 20 МБ кожен). Завантаження почнеться одразу, можна докидати ще.";
+  const idleText = "або натисни, щоб обрати файли (PDF і TXT до 100 МБ кожен). Завантаження почнеться одразу, можна докидати ще.";
   const setDz = (t, active) => { $("dropName").textContent = t; dz.classList.toggle("has-file", !!active); };
   function addFiles(list) {
     if (document.body.classList.contains("guest")) return;
     const files = [...list];
-    const bad = files.filter((f) => !/\.(pdf|txt)$/i.test(f.name) || f.size > 20 * 1024 * 1024);
+    const bad = files.filter((f) => !/\.(pdf|txt)$/i.test(f.name) || f.size > 100 * 1024 * 1024);
     const good = files.filter((f) => !bad.includes(f));
-    if (bad.length) matMsg("Пропущено: " + bad.map((f) => f.name).join(", ") + " — підтримуються PDF і TXT до 20 МБ.", true);
+    if (bad.length) matMsg("Пропущено: " + bad.map((f) => f.name).join(", ") + " — підтримуються PDF і TXT до 100 МБ.", true);
     if (!good.length) return;
     queue.push(...good); totalCount += good.length;
     if (!busy) processQueue();
@@ -291,14 +281,13 @@
         const { text, pages } = await readFile(file);
         if (text.length < 20) { errors.push(`«${name}»: немає тексту (схоже, це скан)`); continue; }
         matMsg(`Зберігаю «${name}»…`);
-        const { ok, status, data } = await call("mat_save", { name, content: text.slice(0, 300000), pages });
+        const { ok, status, data } = await call("mat_save", { name, content: text.slice(0, 1000000), pages });
         if (status === 401) { errors.push("увійди в акаунт, щоб завантажувати матеріали"); queue.length = 0; break; }
         if (!ok) { errors.push(`«${name}»: ${data.message || "не вдалося зберегти"}`); continue; }
         added.push({ id: +data.material_id, name });
       } catch (err) { errors.push(`«${name}»: ${err.message || "не вдалося прочитати файл"}`); }
       finally { doneCount++; }
     }
-    // щойно завантажені матеріали одразу позначаємо обраними (у межах ліміту)
     added.forEach((m) => { if (selected.length < MAX_SEL && !selIds().includes(m.id)) selected.push(m); });
     await loadMaterials(true);
     if (errors.length) matMsg((added.length ? `Збережено: ${added.length}. ` : "") + "Не вдалося: " + errors.join("; ") + ".", true);
@@ -310,7 +299,6 @@
   ["dragleave", "drop"].forEach((ev) => dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.remove("over"); }));
   dz.addEventListener("drop", (e) => { if (e.dataTransfer.files.length) addFiles(e.dataTransfer.files); });
 
-  /* ---------- Мої теми (історія) ---------- */
   const MODE_NAMES = { explain: "Пояснення", summary: "Конспект", ask: "Відповідь", quiz: "Тест", plan: "План", exam: "Іспит" };
   const LEVEL_NAMES = { beginner: "початковий", medium: "середній", advanced: "просунутий" };
   let histItems = [], histShown = 10, histTimer = 0;
@@ -350,7 +338,7 @@
     if (!ok) return alert(data.message || "Не вдалося відкрити");
     const h = data.item;
     if (h.mode === "quiz") { startQuiz(h.questions, h.title); return; }
-    if (h.mode === "plan") {   // новий план — відкриваємо інтерактивний план із завданнями
+    if (h.mode === "plan") {
       let pid = 0; try { pid = JSON.parse(h.content).plan_id || 0; } catch (e) {}
       if (pid) { await loadPlan(pid); $("planBox").scrollIntoView({ behavior: "smooth", block: "start" }); return; }
     }
@@ -361,7 +349,6 @@
   $("histMore").onclick = () => { histShown += 10; renderHistory(); };
   $("histSearch").addEventListener("input", () => { clearTimeout(histTimer); histTimer = setTimeout(() => { histShown = 10; loadHistory(); }, 300); });
 
-  /* ---------- Тест і прогрес ---------- */
   let current = { qs: [], topic: "" };
   function startQuiz(qs, t) {
     current = { qs, topic: t, saved: false }; $("finish-quiz").disabled = false;
@@ -377,7 +364,7 @@
     });
     $("quiz-section").hidden = false; $("quiz-section").scrollIntoView({ behavior: "smooth" });
   }
-  function showProgress(d) {   // тести + виконання плану (загалом і по темах)
+  function showProgress(d) {
     if (d.tests > 0) { $("testsDone").textContent = d.tests; $("testsAvg").textContent = d.average + "%"; $("progressStats").hidden = false; }
     const p = d.plan;
     $("planProgress").hidden = !p;
@@ -396,7 +383,6 @@
         const sub = document.createElement("small"); sub.textContent = `${t.done} з ${t.total}` + (t.avg_score !== null ? ` · середній бал ${t.avg_score}` : "");
         li.append(row, bar, sub); ul.append(li);
       });
-      // багато тем — показуємо перші 5, решту за кнопкою, щоб блок не розтягувався
       const items = [...ul.children];
       if (items.length > 5) {
         items.slice(5).forEach((li) => (li.hidden = true));
@@ -413,7 +399,6 @@
     if (ok) showProgress(data);
   }
 
-  /* ---------- Файли до відповіді: фото (стискаємо), PDF (текст або сторінки-картинки), код/текст ---------- */
   const CODE_EXT = "txt,md,py,sql,js,ts,jsx,tsx,java,c,h,cpp,hpp,cs,php,html,css,json,xml,yml,yaml,kt,swift,go,rb,rs,sh,r,m,ipynb,csv";
   const ANSWER_ACCEPT = "image/*,.pdf," + CODE_EXT.split(",").map((e) => "." + e).join(",");
   function canvasJpeg(src, w, h) {
@@ -437,7 +422,7 @@
       for (let i = 1; i <= Math.min(pdf.numPages, 30); i++) text += (await (await pdf.getPage(i)).getTextContent()).items.map((it) => it.str + (it.hasEOL ? "\n" : " ")).join("") + "\n";
       text = text.replace(/[ \t]+/g, " ").trim();
       if (text.length > 40) return [{ kind: "text", name: f.name, text: text.slice(0, 15000) }];
-      const out = [];   // скан без тексту — перші сторінки як картинки
+      const out = [];
       for (let i = 1; i <= Math.min(pdf.numPages, 4); i++) {
         const page = await pdf.getPage(i), vp = page.getViewport({ scale: 1.6 }), c = document.createElement("canvas");
         c.width = vp.width; c.height = vp.height; await page.render({ canvasContext: c.getContext("2d"), viewport: vp }).promise;
@@ -449,7 +434,6 @@
     throw new Error("підтримуються фото, PDF і текстові файли/код");
   }
 
-  /* ---------- Своє завдання на перевірку ---------- */
   $("ownTaskBtn").onclick = () => { $("ownTaskForm").hidden = !$("ownTaskForm").hidden; if (!$("ownTaskForm").hidden) $("ownTask").focus(); };
   $("ownCancel").onclick = () => { $("ownTaskForm").hidden = true; };
   $("ownTaskForm").addEventListener("submit", async (e) => {
@@ -468,7 +452,6 @@
     if (card) { card.scrollIntoView({ behavior: "smooth", block: "center" }); card.querySelector(".task-actions button")?.click(); }
   });
 
-  /* ---------- План навчання із завданнями, які перевіряє AI ---------- */
   let plan = null, planList = [];
   const STATUS = { todo: "До виконання", retry: "Не зараховано", done: "Зараховано" };
   const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
@@ -534,7 +517,7 @@
     const attach = mk("label", "btn ghost attach-btn", "📎 Додати файл чи фото"); attach.append(fileIn);
     const chips = mk("ul", "att-list");
     const msg = mk("p", "task-msg"); msg.setAttribute("role", "status");
-    const atts = [];   // прикріплене: { kind: "image" | "text", name, data | text }
+    const atts = [];
     const drawChips = () => {
       chips.replaceChildren(...atts.map((a, i) => {
         const li = mk("li", "att " + a.kind);
@@ -605,7 +588,7 @@
     box.append(planHeader());
     const days = {};
     plan.tasks.forEach((t) => { (days[t.day] = days[t.day] || { focus: t.focus, tasks: [] }).tasks.push(t); });
-    Object.keys(days).map(Number).sort((a, b) => (a || 999) - (b || 999)).forEach((d) => {   // день 0 — власні завдання, наприкінці
+    Object.keys(days).map(Number).sort((a, b) => (a || 999) - (b || 999)).forEach((d) => {
       const day = mk("div", "plan-day");
       const done = days[d].tasks.every((t) => t.status === "done");
       const h = mk("h4", "", (d ? `День ${d}` : "Мої завдання") + (done ? " ✓" : "")); day.append(h);
@@ -634,7 +617,7 @@
     $("correct").textContent = correct + " з " + total; $("score").textContent = Math.round(correct / total * 100) + "%";
     $("result-section").hidden = false;
     $("quizSaveNote")?.remove();
-    if (isGuest()) {   // гостю результат не зберігається — кажемо про це прямо
+    if (isGuest()) {
       const p = document.createElement("p"); p.id = "quizSaveNote"; p.className = "hint";
       const a = document.createElement("a"); a.href = "register.html"; a.textContent = "Зареєструйся";
       p.append("Результат не збережено. ", a, ", щоб зберігати результати тестів і бачити свій прогрес.");
@@ -643,11 +626,10 @@
     const { ok, data } = await call("progress_save", { correct, total, topic: current.topic, plan_id: plan?.id || 0 }); if (ok) showProgress(data);
   });
 
-  /* ---------- Оцінка сайту ---------- */
   let value = 0;
   const paint = (v) => $("stars").querySelectorAll("button").forEach((b) => { b.classList.toggle("on", +b.dataset.v <= v); b.setAttribute("aria-checked", +b.dataset.v === v); });
   $("stars").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { value = +b.dataset.v; paint(value); } });
-  function showRating(d) {   // показуємо лише власну оцінку користувача, щоб він міг її змінити
+  function showRating(d) {
     if (d && d.mine && !value) { value = d.mine.stars; paint(value); $("rateComment").value = d.mine.comment || ""; }
   }
   $("rateSend").addEventListener("click", async () => {
@@ -657,19 +639,18 @@
     msgOf($("rateMsg"), "Дякуємо! Твій відгук надіслано.", "ok");
   });
 
-  /* ---------- Старт ---------- */
   (async () => {
     const user = await initAuth();
     document.body.classList.toggle("guest", !user);
     if (!user) { $("matFile").disabled = true; updateQuota(); }
     loadMaterials(!!user);
     updateLevelHint();
-    if (!user) $("quizCount").disabled = true;   // гостю — пробний тест на 5 питань
-    try { showRating((await call("rating_get")).data); } catch (e) {}   // фідбек можна залишити й без входу
+    if (!user) $("quizCount").disabled = true;
+    try { showRating((await call("rating_get")).data); } catch (e) {}
     if (user) loadHistory(); else $("histSearch").disabled = true;
     if (user) {
       $("progressHint").textContent = "Пройди перший тест, і тут з'явиться результат."; 
-      loadPlan(0);   // останній план із завданнями + прогрес
+      loadPlan(0);
     }
   })();
 })();

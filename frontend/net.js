@@ -1,7 +1,3 @@
-// Захист хостингу InfinityFree: без cookie «__test» сервер замість відповіді API віддає сторінку-перевірку
-// (скрипт /aes.js обчислює cookie). Браузер отримує її лише при відкритті сторінки, а живе вона 6 годин —
-// тож якщо сторінка взялась із кешу чи довго була відкрита, запит до API «ламався».
-// Тут ми самі проходимо цю перевірку (так само, як це робить сторінка хостингу) і повторюємо запит.
 (() => {
   const orig = window.fetch.bind(window);
   let solving = null;
@@ -33,7 +29,7 @@
       solving = solving || solve(text);
       const ok = await solving;
       solving = null;
-      if (ok) return orig(input, init);   // повторюємо той самий запит уже з cookie
+      if (ok) return orig(input, init);
     } catch (e) { solving = null; }
     return res;
   };

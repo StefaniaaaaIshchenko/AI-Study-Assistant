@@ -1,9 +1,5 @@
-// Читабельні формули: AI пише формули в LaTeX ($...$ у рядку, $$...$$ окремим рядком),
-// а тут вони перетворюються на звичайний математичний запис за допомогою KaTeX.
-// KaTeX підвантажується лише тоді, коли на сторінці справді є формула.
 (() => {
   const CDN = "https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/";
-  // $$...$$, \[...\], \(...\), $...$ (без пробілу одразу після/перед $, щоб не чіпати ціни на кшталт «$5 і $10»)
   const RE = /(\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\)|\$(?!\s)[^$\n]*?[^\s$]\$)/g;
   let loading = null;
   const pending = new Set();
@@ -21,18 +17,17 @@
   }
   function draw(el) {
     try { window.katex.render(el.dataset.tex, el, { displayMode: el.classList.contains("math-block"), throwOnError: false, strict: false }); }
-    catch (e) { /* лишається текст формули */ }
+    catch (e) { }
   }
   function mathNode(tex, block) {
     const el = document.createElement(block ? "div" : "span");
     el.className = block ? "math math-block" : "math";
     el.dataset.tex = tex.trim();
-    el.textContent = tex.trim();   // поки KaTeX вантажиться (або без інтернету) видно сам запис
+    el.textContent = tex.trim();
     if (window.katex) draw(el);
     else { pending.add(el); load().then(() => { pending.forEach(draw); pending.clear(); }).catch(() => {}); }
     return el;
   }
-  // Додає в parent текст, у якому формули замінено на гарний запис
   function append(parent, str) {
     str = String(str ?? ""); let last = 0, m;
     RE.lastIndex = 0;

@@ -14,7 +14,6 @@
   const status = (msg, err) => { $("status").textContent = msg || ""; $("status").className = err ? "err" : ""; };
   const show = (on) => ["stage", "controls", "actions"].forEach((id) => ($(id).hidden = !on));
 
-  /* ---------- Рендер каруселі ---------- */
   function buildCard(c, i) {
     const slot = document.createElement("div");
     slot.className = "slot"; slot.dataset.i = i;
@@ -26,7 +25,7 @@
     const front = document.createElement("div"); front.className = "face";
     const art = document.createElement("div"); art.className = "art"; art.textContent = c.emoji || "💡";
     const term = document.createElement("div"); term.className = "term";
-    const mt = (el, s) => (window.MathText ? MathText.append(el, s) : el.append(s));   // формули LaTeX → читабельний запис
+    const mt = (el, s) => (window.MathText ? MathText.append(el, s) : el.append(s));
     const h = document.createElement("h3"); mt(h, c.front);
     term.appendChild(h);
     if (c.hint) { const p = document.createElement("p"); mt(p, "Підказка: " + c.hint); term.appendChild(p); }
@@ -46,8 +45,6 @@
     return slot;
   }
 
-  // Картинка для картки: спершу анімована GIF-схема з Wikimedia Commons (для процесів),
-  // потім ілюстрація статті Вікіпедії, потім пошук у Вікіпедії. Якщо нічого немає — лишається емодзі.
   const IMG_CACHE = "fcImgCache";
   const cache = (() => { try { return JSON.parse(sessionStorage.getItem(IMG_CACHE)) || {}; } catch (e) { return {}; } })();
   const remember = (k, v) => { cache[k] = v; try { sessionStorage.setItem(IMG_CACHE, JSON.stringify(cache)); } catch (e) {} };
@@ -64,10 +61,10 @@
   }
   async function findPicture(q) {
     const api = "https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*&prop=pageimages&piprop=thumbnail&pithumbsize=640";
-    const exact = await getJson(api + "&redirects=1&titles=" + encodeURIComponent(q));   // точна стаття
+    const exact = await getJson(api + "&redirects=1&titles=" + encodeURIComponent(q));
     const hit = Object.values(exact?.query?.pages || {}).find((x) => x.thumbnail?.source);
     if (hit) return hit.thumbnail.source;
-    const d = await getJson(api + "&generator=search&gsrlimit=3&gsrsearch=" + encodeURIComponent(q));   // запасний пошук
+    const d = await getJson(api + "&generator=search&gsrlimit=3&gsrsearch=" + encodeURIComponent(q));
     const pages = Object.values(d?.query?.pages || {}).sort((a, b) => a.index - b.index);
     const p = pages.find((x) => x.thumbnail?.source && relevant(x.title, q));
     return p ? p.thumbnail.source : "";
@@ -87,7 +84,7 @@
         if (/\.gif/i.test(src)) art.classList.add("is-anim");
       };
       img.src = src;
-    } catch (e) { /* лишаємо емодзі */ }
+    } catch (e) { }
   }
 
   function render() {
@@ -117,7 +114,6 @@
   const go = (i) => { idx = Math.max(0, Math.min(set.cards.length - 1, i)); dragDx = 0; position(); };
   const flip = () => $("deck").children[idx]?.firstChild.classList.toggle("flipped");
 
-  /* ---------- Перетягування / тап ---------- */
   const stage = $("stage");
   let startX = null, moved = false, downSlot = null;
   stage.addEventListener("pointerdown", (e) => { startX = e.clientX; moved = false; downSlot = e.target.closest(".slot"); stage.setPointerCapture(e.pointerId); });
@@ -153,13 +149,12 @@
     render();
   };
 
-  /* ---------- Генерація ---------- */
   async function generate(req) {
     show(false); $("setTitle").textContent = "Створюю картки…"; $("setMeta").textContent = req.topic;
     status("AI готує картки за темою «" + req.topic + "». Це займе кілька секунд.");
     try {
       const { ok, data } = await post(API, { action: "flashcards", topic: req.topic, level: req.level, count: 10, material_ids: req.material_ids || [] });
-      if (data.need_login) {   // гість уже використав пробну генерацію
+      if (data.need_login) {
         $("setTitle").textContent = "Пробні картки вже використано";
         status(data.message + " ");
         const a = document.createElement("a"); a.href = "register.html"; a.textContent = "Зареєструватися"; $("status").append(a);
@@ -182,7 +177,6 @@
     else status("Тему задають на головній сторінці. Повернись і впиши її.", true);
   };
 
-  /* ---------- Збереження в колекцію ---------- */
   const dlg = $("saveDialog");
   const msg = (t, err) => { $("saveMsg").textContent = t || ""; $("saveMsg").className = err ? "err" : ""; };
 
@@ -214,7 +208,6 @@
     msg("Збережено ✓"); setTimeout(() => dlg.close(), 900);
   });
 
-  /* ---------- Мої колекції ---------- */
   const cdlg = $("colDialog");
   async function openCollections() {
     const list = $("colList"); list.replaceChildren(); $("colMsg").textContent = "";
@@ -243,7 +236,6 @@
   $("openCollections").onclick = openCollections;
   $("colClose").onclick = () => cdlg.close();
 
-  /* ---------- Старт ---------- */
   const req = JSON.parse(sessionStorage.getItem("fcRequest") || "null");
   const cached = JSON.parse(sessionStorage.getItem("fcSet") || "null");
   if (req && cached && cached.topic === req.topic && String(cached.material_ids || []) === String(req.material_ids || []) && cached.cards?.length) { set = cached; render(); }

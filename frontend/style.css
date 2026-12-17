@@ -1,7 +1,3 @@
-/* ============================================================
-   AI Study Assistant — темна тема: фіолетовий + помаранчевий,
-   зв'язані глибоким чорним
-   ============================================================ */
 @import url("https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&family=Unbounded:wght@500;600;700&display=swap");
 
 :root {
@@ -13,18 +9,18 @@
   --line: #3a3650;
   --text: #f3f0ff;
   --muted: #9a94b8;
-  --violet: #7a4dff;        /* «дія»: кнопки */
-  --link: #fbbf24;          /* посилання — бурштинові, 11:1 на темному фоні */
+  --violet: #7a4dff;
+  --link: #fbbf24;
   --ok: #3ecf8e;
   --bad: #ff6b6b;
-  --amber: #fbbf24;         /* дрібні акценти: кроки, цифри прогресу, обране, посилання, фокус */
-  --grad: var(--violet);   /* без градієнтів: один суцільний акцент */
+  --amber: #fbbf24;
+  --grad: var(--violet);
   --font-head: "Unbounded", "Manrope", sans-serif;
   --font-body: "Manrope", system-ui, sans-serif;
 }
 
 * { box-sizing: border-box; }
-:root { accent-color: var(--violet); color-scheme: dark; }   /* радіокнопки й чекбокси у фіолетовому кольорі теми */
+:root { accent-color: var(--violet); color-scheme: dark; }
 [hidden] { display: none !important; }
 html { scroll-behavior: smooth; scroll-padding-top: 90px; }
 
@@ -38,7 +34,6 @@ body {
   overflow-x: hidden;
 }
 
-/* ---------- Шапка ---------- */
 header {
   position: sticky;
   top: 0;
@@ -80,7 +75,6 @@ nav a {
 nav a:hover { color: var(--text); background: var(--panel); }
 .auth { display: flex; align-items: center; gap: 10px; }
 
-/* ---------- Кнопки ---------- */
 button {
   font-family: var(--font-body);
   font-size: 14px;
@@ -105,13 +99,11 @@ button.ghost:hover { border-color: #4a4560; background: var(--panel); }
 
 :focus-visible { outline: 2px solid var(--amber); outline-offset: 3px; }
 
-/* ---------- Вступне відео (scroll) ---------- */
 .intro { position: relative; height: 450vh; }
 .intro-stage { position: sticky; top: 0; height: 100vh; height: 100dvh; overflow: hidden; background: #000; }
 .intro-stage video { width: 100%; height: 100%; object-fit: cover; display: block; }
 .intro-shade {
   position: absolute; inset: 0; pointer-events: none;
-  /* темна підкладка під текстом зліва вгорі, щоб напис читався поверх книжок */
   background:
     linear-gradient(100deg, rgba(10,9,14,.88) 0%, rgba(10,9,14,.6) 38%, transparent 70%),
     linear-gradient(180deg, rgba(10,9,14,.5), transparent 35%, transparent 70%, rgba(10,9,14,.75));
@@ -139,7 +131,6 @@ button.ghost:hover { border-color: #4a4560; background: var(--panel); }
 @keyframes wheel { 0% { opacity: 0; transform: translateY(0); } 40% { opacity: 1; } 100% { opacity: 0; transform: translateY(14px); } }
 .intro-skip { position: absolute; right: clamp(16px, 4vw, 40px); bottom: 28px; background: var(--black); }
 
-/* ---------- Сітка секцій ---------- */
 main {
   display: grid;
   grid-template-columns: repeat(12, 1fr);
@@ -156,7 +147,7 @@ section {
   border: 1px solid var(--line);
 }
 .s-plan       { grid-column: span 8; }
-.s-progress   { grid-column: span 4; align-self: start; }   /* висота — за вмістом, не розтягується на висоту плану */
+.s-progress   { grid-column: span 4; align-self: start; }
 
 h2 { margin: 0 0 18px; font-family: var(--font-head); font-size: clamp(20px, 2.4vw, 26px); font-weight: 600; letter-spacing: -0.02em; }
 h3 { margin: 18px 0 8px; font-size: 16px; }
@@ -165,7 +156,6 @@ p { margin: 6px 0; }
 .s-progress span, #result-section span { font-weight: 700; color: var(--amber); }
 label { display: block; margin-bottom: 10px; color: var(--muted); font-weight: 600; }
 
-/* ---------- Поля ---------- */
 input[type="text"], input[type="search"], textarea, select {
   width: 100%;
   padding: 14px 18px;
@@ -210,9 +200,8 @@ input[type="file"]::file-selector-button {
   cursor: pointer;
 }
 
-/* ---------- AI-помічник: плитки дій ---------- */
 .s-helper { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
-.s-helper > :not(button) { grid-column: 1 / -1; }   /* усе, крім кнопок дій, на всю ширину */
+.s-helper > :not(button) { grid-column: 1 / -1; }
 .level { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
 .level label { margin: 0; }
 .level select { width: auto; min-width: 200px; margin: 0; }
@@ -230,7 +219,6 @@ input[type="file"]::file-selector-button {
 }
 .s-helper button:hover { border-color: var(--link); background: #1d1a2b; }
 
-/* ---------- Запитати AI ---------- */
 .ask-box { position: relative; }
 .ask-box textarea { padding-right: 76px; margin-bottom: 0; }
 .send-button {
@@ -242,7 +230,7 @@ input[type="file"]::file-selector-button {
   line-height: 1;
 }
 .ask-box .send-button { position: absolute; right: 12px; bottom: 12px; }
-.s-helper .send-button {   /* перекриваємо стиль плиток .s-helper button */
+.s-helper .send-button {
   display: grid; place-items: center;
   width: 44px; height: 44px; min-height: 0; padding: 0;
   border: 0; border-radius: 50%;
@@ -251,7 +239,6 @@ input[type="file"]::file-selector-button {
 .s-helper .send-button:hover { background: var(--violet-dark); }
 .s-plan .send-button { margin-bottom: 14px; }
 
-/* Відповіді AI та результати */
 #answer, #aiResult, #studyplan, #quiz-result {
   margin-top: 16px;
   white-space: pre-wrap;
@@ -264,7 +251,6 @@ input[type="file"]::file-selector-button {
   border: 1px solid rgba(122, 77, 255, 0.35);
 }
 
-/* ---------- Тест ---------- */
 #quiz { display: grid; gap: 14px; }
 #quiz label {
   display: block;
@@ -279,7 +265,6 @@ input[type="file"]::file-selector-button {
 #quiz label:hover { border-color: var(--link); background: rgba(122, 77, 255, 0.08); }
 #finish-quiz { margin-top: 16px; }
 
-/* ---------- Флеш-картка ---------- */
 #flashcard > * {
   display: grid;
   place-items: center;
@@ -295,24 +280,18 @@ input[type="file"]::file-selector-button {
   transition: transform 0.4s;
 }
 
-
-/* ---------- Прогрес ---------- */
 .s-progress p { display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .s-progress p span { font-family: var(--font-head); font-size: 20px; }
 .s-progress #progressHint { display: block; padding: 0; border: 0; }
 
-
-/* ---------- Як це працює ---------- */
 .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin: 0; padding: 0; list-style: none; counter-reset: step; }
 .steps li { counter-increment: step; padding: 20px; border-radius: 20px; background: var(--field); border: 1px solid var(--line); color: var(--muted); }
 .steps li::before { content: counter(step); display: grid; place-items: center; width: 34px; height: 34px; margin-bottom: 12px; border-radius: 50%; font: 700 14px var(--font-head); color: #1f1600; background: var(--amber); color: #1f1600; }
 .steps strong { display: block; margin-bottom: 4px; color: var(--text); }
 
-/* ---------- План ---------- */
 .plan-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 .hint { color: var(--muted); font-size: 14px; }
 
-/* ---------- Матеріали ---------- */
 .mat-upload { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .mat-upload input[type="file"] { flex: 1 1 260px; margin: 0; }
 
@@ -321,7 +300,7 @@ input[type="file"]::file-selector-button {
 .mat-list li.active { border-color: var(--amber); background: rgba(251, 191, 36, 0.1); }
 .mat-list label { display: grid; grid-template-columns: auto 1fr; align-items: center; column-gap: 10px; row-gap: 2px; flex: 1; min-width: 0; margin: 0; color: var(--text); cursor: pointer; }
 .mat-list label strong { overflow-wrap: break-word; }
-.mat-list label small { grid-column: 2; }   /* розмір файлу — під назвою */
+.mat-list label small { grid-column: 2; }
 .mat-list label input { grid-row: span 2; width: 18px; height: 18px; margin: 0; }
 .mat-list li.empty { color: var(--muted); font-size: 14px; border-style: dashed; }
 .mat-list small { color: var(--muted); font-weight: 500; }
@@ -329,7 +308,6 @@ input[type="file"]::file-selector-button {
 .mat-using { grid-column: 1 / -1; margin: 0; }
 .mat-using b { color: var(--amber); }
 
-/* ---------- Прогрес-бари ---------- */
 .bar { height: 10px; border-radius: 999px; background: var(--line); overflow: hidden; }
 .bar i { display: block; height: 100%; width: 0; border-radius: inherit; background: var(--amber); transition: width 0.5s; }
 .bar.small { height: 6px; }
@@ -343,7 +321,6 @@ input[type="file"]::file-selector-button {
 .tp-row .tp-name { color: var(--text); font-weight: 600; font-family: inherit; font-size: 14px; }
 .tp-row b { color: var(--amber); }
 
-/* ---------- План із завданнями ---------- */
 #planBox:not(:empty) { margin-top: 18px; }
 .plan-head { margin-bottom: 8px; }
 .plan-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px; }
@@ -389,12 +366,10 @@ input[type="file"]::file-selector-button {
 .task-editor textarea { margin: 0 0 8px; }
 .task-editor p { margin: 6px 0 0; font-size: 13px; }
 
-/* ---------- Формули (KaTeX) ---------- */
 .math-block { margin: 12px 0; padding: 10px 14px; overflow-x: auto; border-radius: 12px; background: var(--field); }
 .katex { font-size: 1.12em; }
 .ai-out .katex-display { margin: 0; }
 
-/* ---------- Мої теми ---------- */
 .s-history .hint { margin-top: -8px; }
 body.guest .user-only { display: none; }
 .hist-tools input { max-width: 360px; margin: 0 0 12px; }
@@ -409,7 +384,6 @@ body.guest .user-only { display: none; }
 .hist-del { padding: 8px 14px; font-size: 13px; }
 #histMore { margin-top: 12px; }
 
-/* ---------- Фідбек ---------- */
 .s-rating { padding: 24px 28px; }
 .s-rating h2 { margin-bottom: 4px; font-size: 20px; }
 .s-rating .hint { margin: 0 0 12px; }
@@ -420,14 +394,13 @@ body.guest .user-only { display: none; }
   color: #6d6788; background: none; border-radius: 8px;
 }
 #stars button.on { color: var(--amber); }
-#stars:hover button { color: var(--amber); }              /* наведення підсвічує зірки до курсора */
+#stars:hover button { color: var(--amber); }
 #stars button:hover ~ button { color: #6d6788; }
 .rate-row { display: flex; gap: 10px; align-items: flex-start; max-width: 760px; }
 .rate-row textarea { flex: 1; height: 52px; min-height: 52px; margin: 0; padding: 14px 16px; }
 #rateSend { flex: none; height: 52px; padding: 0 24px; border-radius: 16px; }
 @media (max-width: 520px) { .rate-row { flex-direction: column; align-items: stretch; } }
 
-/* ---------- Футер ---------- */
 footer {
   margin-top: 40px;
   padding: 56px clamp(16px, 4vw, 48px) 28px;
@@ -443,7 +416,6 @@ footer a { color: var(--muted); text-decoration: none; transition: color 0.2s; }
 footer a:hover { color: var(--link); }
 .copyright { max-width: 1180px; margin: 36px auto 0; padding-top: 20px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
 
-/* ---------- Кнопки-посилання ---------- */
 a.btn {
   display: inline-flex; align-items: center; justify-content: center;
   padding: 12px 22px; border-radius: 999px;
@@ -458,13 +430,11 @@ header h1 a { color: inherit; text-decoration: none; }
 .hello { white-space: nowrap; font-size: 14px; font-weight: 600; color: var(--muted); }
 .burger { display: none; width: 44px; height: 44px; padding: 0; place-items: center; border-radius: 12px; }
 
-/* ---------- Головний блок ---------- */
 .s-hero { padding: clamp(28px, 5vw, 56px); }
 .s-hero h2 { max-width: 16ch; margin-bottom: 14px; font-size: clamp(30px, 5vw, 52px); line-height: 1.08; letter-spacing: -0.03em; }
 .hero-lead { max-width: 56ch; margin: 0 0 24px; font-size: clamp(16px, 1.6vw, 19px); color: #c9c3e3; }
 .hero-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 36px; }
 
-/* ---------- Гість ---------- */
 .guest-only { display: none !important; }
 body.guest .guest-only { display: revert !important; }
 body.guest a.btn.guest-only { display: inline-flex !important; }
@@ -484,11 +454,9 @@ button:disabled, button:disabled:hover { opacity: 0.45; cursor: not-allowed; bac
 button.ghost:disabled, button.ghost:disabled:hover { background: transparent; }
 .s-helper button[data-mode]:disabled, .s-helper button[data-mode]:disabled:hover { background: var(--field); border-color: var(--line); }
 
-/* ---------- Поле теми ---------- */
 .field-label { margin: 0 0 8px; color: var(--text); font-weight: 700; }
 .field-hint { margin: -4px 0 6px; font-size: 13px; }
 
-/* ---------- Завантаження файлу (drag & drop) ---------- */
 .visually-hidden { position: absolute !important; width: 1px !important; height: 1px !important; margin: 0 !important; padding: 0 !important; border: 0 !important; overflow: hidden !important; clip: rect(0 0 0 0); white-space: nowrap; }
 .dropzone {
   position: relative;
@@ -502,7 +470,6 @@ button.ghost:disabled, button.ghost:disabled:hover { background: transparent; }
 .dz-sub { color: var(--muted); font-size: 14px; }
 body.guest .dropzone { cursor: not-allowed; opacity: 0.55; }
 
-/* ---------- Відповідь AI ---------- */
 .ai-out.loading { display: flex; align-items: center; gap: 12px; color: var(--muted); }
 .ai-out.loading::before {
   content: ""; flex: none; width: 18px; height: 18px; border-radius: 50%;
@@ -523,14 +490,12 @@ body.guest .dropzone { cursor: not-allowed; opacity: 0.55; }
 .ai-tools { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
 .ai-tools button, .s-helper .ai-tools button { min-height: 0; padding: 8px 14px; border-radius: 999px; font-size: 13px; text-align: center; }
 
-/* ---------- Тест: підсвічування ---------- */
 #quiz label.right { border-color: #3ecf8e; background: rgba(62, 207, 142, 0.12); }
 #quiz label.wrong { border-color: #ff6b6b; background: rgba(255, 107, 107, 0.12); }
 .fb { margin: 10px 0 0; padding: 10px 14px; border-radius: 12px; font-size: 14px; }
 .fb.ok { background: rgba(62, 207, 142, 0.12); color: #9be8c4; }
 .fb.bad { background: rgba(255, 107, 107, 0.12); color: #ffb3b3; }
 
-/* ---------- Повідомлення: помилка / успіх ---------- */
 #aiResult.err, #studyplan.err, .ai-out.err {
   color: #ffc2c2; background: rgba(255, 107, 107, 0.1); border-color: rgba(255, 107, 107, 0.55);
 }
@@ -540,7 +505,6 @@ body.guest .dropzone { cursor: not-allowed; opacity: 0.55; }
 #matMsg.err, #rateMsg.err { color: #ffc2c2; background: rgba(255, 107, 107, 0.1); border-color: rgba(255, 107, 107, 0.55); }
 #matMsg.ok, #rateMsg.ok { color: #b6f0d4; background: rgba(62, 207, 142, 0.1); border-color: rgba(62, 207, 142, 0.5); }
 
-/* ---------- Свій вигляд списку (без системної стрілки) ---------- */
 select {
   appearance: none; -webkit-appearance: none;
   padding-right: 44px;
@@ -549,7 +513,6 @@ select {
   cursor: pointer;
 }
 
-/* ---------- Адаптив ---------- */
 @media (max-width: 1150px) {
   header { gap: 14px; }
   nav a { padding: 8px 10px; }
@@ -575,14 +538,14 @@ select {
 }
 @media (max-width: 520px) {
   .auth button, .auth a.btn { padding: 9px 14px; font-size: 13px; }
-  .auth a.btn:not(.ghost) { display: none; }   /* на телефоні реєстрація — через кнопку «Спробувати» */
+  .auth a.btn:not(.ghost) { display: none; }
   header { gap: 10px; }
   header h1 { font-size: 14px; }
   .s-helper { grid-template-columns: 1fr; }
   .s-helper button[data-mode] { min-height: 56px; }
   .footer-grid { grid-template-columns: 1fr; }
   .mat-list li { flex-wrap: wrap; row-gap: 8px; }
-  .mat-list label { flex-basis: 100%; }          /* назва на всю ширину, кнопка — під нею */
+  .mat-list label { flex-basis: 100%; }
   .mat-list li button { margin-left: 30px; }
   footer a { overflow-wrap: anywhere; }
 }
@@ -593,6 +556,5 @@ select {
 
 .tp-more { margin-top: 10px; padding: 6px 12px; font-size: 13px; }
 
-/* ---------- Логотип у шапці: значок сайту + назва ---------- */
 .logo { display: inline-flex; align-items: center; gap: 10px; }
 .logo-dot { flex: none; width: 30px; height: 30px; margin: 0; border-radius: 0; background: url("favicon.svg") center / contain no-repeat; }

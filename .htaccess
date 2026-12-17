@@ -1,11 +1,8 @@
-# Сторінки (HTML, PHP) завжди перевіряються на свіжість — щоб після оновлення сайту
-# телефони й браузери не показували стару копію (хостинг за замовчуванням кешує їх на 30 днів).
 <IfModule mod_headers.c>
     <FilesMatch "\.(html?|php)$">
         Header unset Expires
         Header set Cache-Control "no-cache, must-revalidate, max-age=0"
     </FilesMatch>
-    # CSS і JS підключаються з версією (?v=…), тож їх можна кешувати, але з перевіркою
     <FilesMatch "\.(css|js)$">
         Header set Cache-Control "public, max-age=86400, must-revalidate"
     </FilesMatch>

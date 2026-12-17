@@ -29,7 +29,6 @@ main { padding: 8px 0 48px; text-align: center; }
 #status { min-height: 24px; margin: 0 16px; color: #d9d3f5; }
 #status.err { color: #ffb4a2; }
 
-/* Сцена: центральна картка + нахилені сусідні, як у каруселі */
 .stage { position: relative; height: min(520px, 68vh); margin: 12px auto 0; perspective: 1400px; touch-action: pan-y; cursor: grab; user-select: none; }
 .stage.dragging { cursor: grabbing; }
 .deck { position: absolute; inset: 0; }
@@ -49,7 +48,7 @@ main { padding: 8px 0 48px; text-align: center; }
 .face.back { transform: rotateY(180deg); padding: 28px 26px; overflow-y: auto; }
 
 .art { flex: 1 1 55%; display: grid; place-items: center; font-size: 84px; background: #efeaff center/cover; }
-.art.has-img { font-size: 0; background-color: #fff; background-size: contain; background-repeat: no-repeat; background-origin: content-box; padding: 18px 18px 0; }   /* схему видно повністю, без обрізання */
+.art.has-img { font-size: 0; background-color: #fff; background-size: contain; background-repeat: no-repeat; background-origin: content-box; padding: 18px 18px 0; }
 .art.is-anim { position: relative; }
 .art.is-anim::after { content: "анімація"; position: absolute; left: 16px; top: 16px; padding: 5px 10px; border-radius: 999px; background: var(--ink); color: #fff; font: 700 11px/1 system-ui, sans-serif; }
 .term { padding: 20px 26px 26px; }

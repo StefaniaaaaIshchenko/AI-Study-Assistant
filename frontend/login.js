@@ -26,7 +26,6 @@ document.addEventListener("DOMContentLoaded", () => {
             if (response.ok && result.success) {
                 alert("Вітаємо, " + result.user.name + "!");
 
-                // Перехід до головного меню
                 window.location.href = "index.html";
             } else {
                 alert(result.message || "Помилка входу");

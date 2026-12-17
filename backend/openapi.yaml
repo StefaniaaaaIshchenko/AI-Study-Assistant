@@ -223,7 +223,7 @@ paths:
               required: [name, content]
               properties:
                 name: { type: string, maxLength: 255, example: Лекція 3 — Закон Ома }
-                content: { type: string, minLength: 20, maxLength: 300000, example: 'Сила струму прямо пропорційна напрузі й обернено пропорційна опору.' }
+                content: { type: string, minLength: 20, maxLength: 1000000, example: 'Сила струму прямо пропорційна напрузі й обернено пропорційна опору.' }
                 pages: { type: integer, example: 1 }
       responses:
         '201':
@@ -238,7 +238,7 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '413':
-          description: Понад 300 000 символів
+          description: Понад 1 000 000 символів
           content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
 
   /mat_delete:

@@ -20,8 +20,6 @@
 
 <body>
 
-
-    <!-- Вступ: відео, яке гортається скролом -->
     <div class="intro" id="intro">
         <div class="intro-stage">
             <video id="introVideo" muted playsinline preload="auto"
@@ -38,7 +36,6 @@
         </div>
     </div>
 
-    <!-- Верхня панель -->
     <header>
         <h1><a href="#top" class="logo"><span class="logo-dot"></span>AI Study Assistant</a></h1>
 
@@ -63,7 +60,6 @@
 
     <main>
 
-        <!-- Головний блок -->
         <section class="s-hero" id="top">
             <h2>Вчись швидше з AI-помічником</h2>
             <p class="hero-lead">Впиши тему або завантаж лекцію в PDF і отримай пояснення, конспект, тест чи флеш-картки за хвилину.</p>
@@ -79,11 +75,10 @@
             </ol>
         </section>
 
-        <!-- Навчальні матеріали -->
         <section class="s-materials" id="materials">
             <h2>Навчальні матеріали</h2>
 
-            <p class="hint">PDF або TXT до 20 МБ. Текст із файлу зберігається у твоєму акаунті, і AI-помічник може спиратися на нього.</p>
+            <p class="hint"><b>Обмеження:</b> PDF або TXT до 100 МБ, з одного файлу зберігається до 1 000 000 символів тексту (≈ 400 сторінок), до 30 матеріалів в акаунті. Скановані PDF без текстового шару не підтримуються. Текст зберігається у твоєму акаунті, і AI-помічник може спиратися на нього.</p>
 
             <p class="locked guest-only">Доступно після входу.</p>
 
@@ -91,7 +86,7 @@
                 <label class="dropzone" id="dropzone">
                     <input type="file" id="matFile" class="visually-hidden" multiple accept=".pdf,.txt,application/pdf,text/plain">
                     <b class="dz-title">Перетягни сюди один або кілька PDF чи TXT</b>
-                    <small class="dz-sub" id="dropName">або натисни, щоб обрати файли (до 20 МБ кожен). Завантаження почнеться одразу, можна докидати ще.</small>
+                    <small class="dz-sub" id="dropName">або натисни, щоб обрати файли (PDF і TXT до 100 МБ кожен). Завантаження почнеться одразу, можна докидати ще.</small>
                 </label>
             </div>
             <p id="matMsg" role="status"></p>
@@ -103,7 +98,6 @@
             </div>
         </section>
 
-        <!-- AI-помічник -->
         <section class="s-helper" id="helper">
             <h2>AI-помічник</h2>
 
@@ -145,7 +139,6 @@
             <div id="aiResult" aria-live="polite"></div>
         </section>
 
-        <!-- Тестування -->
         <section id="quiz-section" hidden>
             <h2>Тести</h2>
 
@@ -157,7 +150,6 @@
 
         </section>
 
-        <!-- Результати тестування -->
         <section id="result-section" hidden>
             <h3>Результат тесту</h3>
 
@@ -172,7 +164,6 @@
             </p>
         </section>
 
-        <!-- Персональний план навчання -->
         <section class="s-plan" id="plan">
             <h2>Персональний план навчання</h2>
 
@@ -203,7 +194,6 @@
             <div id="planBox"></div>
         </section>
 
-        <!-- Прогрес -->
         <section class="s-progress" id="progress">
             <h2>Мій прогрес</h2>
 
@@ -221,7 +211,6 @@
             </div>
             <p class="hint" id="progressHint">Тут з'являться твої результати тестів. <a href="register.html">Зареєструйся</a>, щоб відстежувати прогрес.</p>
         </section>
-        <!-- Мої теми: історія відповідей AI, зберігається автоматично -->
         <section class="s-history" id="history">
             <h2>Мої теми</h2>
             <p class="hint">Усі пояснення, конспекти, відповіді, тести й плани зберігаються тут автоматично — можна повернутися до них будь-коли.</p>
@@ -233,7 +222,6 @@
             <button type="button" class="ghost" id="histMore" hidden>Показати ще</button>
         </section>
 
-        <!-- Фідбек -->
         <section class="s-rating">
             <h2>Залиш фідбек</h2>
             <p class="hint">Як тобі сайт? Можна й без входу — відгук побачить лише автор.</p>
@@ -256,7 +244,6 @@
         </section>
     </main>
 
-    <!-- Футер -->
     <footer>
         <div class="footer-grid">
             <div>
